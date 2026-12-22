@@ -126,9 +126,11 @@ internal static class Hands
     {
         var (seen, control, action) = (look.Seen.Nodes[at], look.Controls[at], ask.Action!);
         Same(automation, look, seen, control, whole, moved: false);
-        // As a person would: many programs take in what was typed only when the next control is entered.
-        if (seen.Actions.Contains("focus") && TopWindows.Whole(TopWindows.Foreground()) == whole)
+        // As a person would: many programs take in what was typed only when the next control is entered. Pressing "Save" without
+        // that can save what was there before, with the new words still on the screen.
+        if (seen.Actions.Contains("focus"))
         {
+            if (!TopWindows.InFront(look.Window.Handle)) throw new ProtocolException("window_behind");
             try
             {
                 input.During(control.SetFocus);
