@@ -67,7 +67,8 @@ Checks, in order. On the service: signature, clinic and endpoint, time, sequence
 of the lease, whose step it is, approval. On the desktop: stop, lock, program by its publisher's certificate, allowed action, sign-in
 fields, denied controls, approval again, whole window read, patient identifiers, exactly one control, enabled, person's
 input. The window is read twice before the action: by the
-tray app itself, then by the controller, which must agree. Then the window is brought forward, the action made, and the
+tray app itself, then by the controller, which must agree. For the tray app's, a step that follows within 1.5 seconds uses
+the reading that confirmed the one before it, unless a person has touched the computer since. Then the window is brought forward, the action made, and the
 window read again by the tray app, patient identifiers included.
 
 | Outcome | Means |

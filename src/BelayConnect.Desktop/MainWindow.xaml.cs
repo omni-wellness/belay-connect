@@ -106,7 +106,8 @@ public partial class MainWindow : Window
         { Connected: false } => ("Connecting…", "If this takes long, check this computer's internet connection."),
         { CheckNeeded: true } or { Hold.Length: > 0, Task: not null } => ("Belay is waiting", "It goes on when you say so."),
         { Task: not null } => ("Belay is working", "It stops when you use the keyboard or mouse."),
-        _ => ("Ready", $"Belay can work here when you ask it to. {status.OrganizationName}"),
+        { OrganizationName: { Length: > 0 } clinic } => ("Ready", $"Belay can work here for {clinic} when you ask it to."),
+        _ => ("Ready", "Belay can work here when you ask it to."),
     };
 
     private async void Ask(string name, object? body = null)

@@ -24,10 +24,11 @@ p.add_argument("--tasks", nargs="+", default=list(TASKS))
 p.add_argument("--runs", type=int, default=3)
 p.add_argument("--out", type=Path, required=True)
 p.add_argument("--cap", type=float, required=True)
+p.add_argument("--ledger", type=Path, help="Go on with this ledger instead of one in --out.")
 a = p.parse_args()
 a.out = a.out.resolve()
 a.out.mkdir(parents=True, exist_ok=True)
-ledger = a.out / "ledger.jsonl"
+ledger = (a.ledger or a.out / "ledger.jsonl").resolve()
 
 
 def spent():

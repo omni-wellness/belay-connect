@@ -82,7 +82,7 @@ class DesktopTools:
         named = ", ".join(programs.values())
         self.tools = [
             _tool("desktop_read", f"Read what {named} shows on the person's computer. Give `find` to get only the rows and controls "
-                  "with those words; leave it out to see the whole window. What is under another tab is not shown until you press that tab. "
+                  "with those words; leave it out to see the whole window. What you were just shown needs no second reading. What is under another tab is not shown until you press that tab. "
                   "[ ] can be typed in, < > can be pressed or chosen.", {
                       "find": {"type": "string", "description": "One or two words as the program would show them."},
                       "window": {"type": "string", "description": "Only when told there are several."}, **choice}, []),
@@ -347,7 +347,7 @@ def outline(nodes) -> str:
         pad = "  " * depth
         note = f" ({', '.join(marks)})" if marks else ""
         if node.get("withheld"):
-            text, kind = f"{name}: withheld", "field"
+            text, kind = f"{name}: {'withheld' if acts else 'private, only the person can use it'}", "field"
         elif node["role"] in ROWS:
             text, kind, row_depth = f"- {name}".rstrip() + note, "row", depth
         elif acts & {"set_text", "set_value"}:

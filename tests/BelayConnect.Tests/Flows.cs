@@ -64,6 +64,21 @@ public sealed class Flows
         await Refused("window_too_large", World.Write());
         Assert.Equal(0, world.Ehr.Acts);
         Assert.False(world.Agent.Leases.Uncertain);
+
+        // A step that follows at once spends one reading less, and still sees that the chart or a person has changed.
+        (world.Ehr.Truncated, var walks) = (false, new List<int>());
+        async Task<string> Counted(string text)
+        {
+            var from = world.Noca.Walks;
+            var code = await world.ActAsync(seq++, World.Write(text));
+            walks.Add(world.Noca.Walks - from);
+            return code;
+        }
+        Assert.Equal(["verified:ok", "verified:ok"], [await Counted("Seen today"), await Counted("Seen today. Sleep improved.")]);
+        Assert.Equal(1, walks[0] - walks[1]);
+        world.Ehr.Mrn = "SYN-000999";
+        Assert.Equal("refused:patient_mismatch", await Counted("Again"));
+        Assert.Equal("Seen today. Sleep improved.", world.Ehr.Note);
         await world.DisposeAsync();
     }
 

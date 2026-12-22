@@ -15,12 +15,16 @@ public partial class BlocksWindow : Window
     }
 
     private readonly Controller _controller;
+    private readonly List<ProgramName> _open;
     private IReadOnlyList<Block> _blocks;
 
     public BlocksWindow(Controller controller)
     {
         _controller = controller;
         _blocks = controller.Status?.BlockedHere ?? [];
+        // Programs no clinic can allow are not worth a choice.
+        _open = [.. TopWindows.All().Select(window => window.ProcessId).Distinct().Select(ProcessInspector.Named).OfType<ProgramName>()
+            .Where(program => !Sensitivity.NeverControlled(program.ExecutableName)).OrderBy(program => program.DisplayName)];
         InitializeComponent();
         var clinic = controller.Status?.BlockedByClinic ?? [];
         Clinic.Text = clinic.Count == 0 ? "" : $"Your clinic also blocks: {string.Join(", ", clinic.Select(Says))}.";
@@ -29,7 +33,7 @@ public partial class BlocksWindow : Window
     }
 
     private string Says(Block block) => block.Kind == Blocks.Program
-        ? _controller.Status?.Programs?.FirstOrDefault(program => Same(program.ExecutableName, block.Text))?.DisplayName ?? block.Text
+        ? Known().FirstOrDefault(program => Same(program.ExecutableName, block.Text))?.DisplayName ?? ProcessInspector.Named(block.Text)
         : $"“{block.Text}”";
 
     private static bool Same(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
@@ -43,15 +47,11 @@ public partial class BlocksWindow : Window
         Programs.SelectedIndex = Programs.Items.Count > 0 ? 0 : -1;
     }
 
-    /// <summary>What the clinic allows first, then whatever else is open. Programs no clinic can allow are not worth a choice.</summary>
-    private List<ProgramName> Choices()
-    {
-        var inspector = new ProcessInspector();
-        var open = TopWindows.All().Select(window => inspector.Identify(window.ProcessId)?.ExecutableName).OfType<string>()
-            .Where(name => !Sensitivity.NeverControlled(name)).Select(name => new ProgramName(name, name)).OrderBy(item => item.DisplayName);
-        return [.. (_controller.Status?.Programs ?? []).Concat(open).DistinctBy(item => item.ExecutableName.ToUpperInvariant())
-            .Where(item => !_blocks.Any(block => block.Kind == Blocks.Program && Same(block.Text, item.ExecutableName)))];
-    }
+    /// <summary>What the clinic allows first, then whatever else is open.</summary>
+    private IEnumerable<ProgramName> Known() => (_controller.Status?.Programs ?? []).Concat(_open).DistinctBy(item => item.ExecutableName.ToUpperInvariant());
+
+    private List<ProgramName> Choices() =>
+        [.. Known().Where(item => !_blocks.Any(block => block.Kind == Blocks.Program && Same(block.Text, item.ExecutableName)))];
 
     private async Task KeepAsync(IReadOnlyList<Block> next)
     {

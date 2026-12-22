@@ -67,6 +67,32 @@ public sealed class ProcessInspector : IProcessInspector
         }
     }
 
+    /// <summary>What a running program calls itself, such as Microsoft Word, for a person to choose by. It proves nothing.</summary>
+    public static ProgramName? Named(int processId)
+    {
+        using var process = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, processId);
+        return process.IsInvalid || PathOf(process) is not { } path ? null : new ProgramName(Said(path) ?? Path.GetFileNameWithoutExtension(path), Path.GetFileName(path));
+    }
+
+    /// <summary>The same for one that is not running, where Windows knows it by its file's name.</summary>
+    public static string Named(string executableName)
+    {
+        using var known = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + Path.GetFileName(executableName));
+        return (known?.GetValue(null) is string path ? Said(path.Trim('"')) : null) ?? Path.GetFileNameWithoutExtension(executableName);
+    }
+
+    private static string? Said(string path)
+    {
+        try
+        {
+            return System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileDescription is { Length: > 0 } said ? said.Trim() : null;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     internal static string? PathOf(SafeProcessHandle process)
     {
         var name = new char[1024];

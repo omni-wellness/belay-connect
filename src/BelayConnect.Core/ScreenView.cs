@@ -122,9 +122,9 @@ public static class ScreenView
 
     private static NodeView View(NocaNode node, EgressRule egress, int depth)
     {
-        var withheld = node.Protected
-            || (node.Name is { } name && (Sensitivity.IsSignIn(name)
-                || egress.WithheldNames.Any(item => name.Contains(item, StringComparison.OrdinalIgnoreCase))));
+        // Signing in is the person's own: nothing there can be used, so nothing is offered.
+        var signIn = node.Protected || (node.Name is { } said && Sensitivity.IsSignIn(said));
+        var withheld = signIn || (node.Name is { } name && egress.WithheldNames.Any(item => name.Contains(item, StringComparison.OrdinalIgnoreCase)));
         var value = withheld || !egress.Values ? null : node.Value ?? node.Text;
         // With values off, only what names a control leaves; a label's text can itself be a result or a patient.
         var labels = egress.Values || node.Actions.Count > 0;
@@ -132,7 +132,7 @@ public static class ScreenView
         if (!node.Enabled && !states.Contains("disabled")) states.Add("disabled");
         return new NodeView(
             node.Role, labels && node.Name is { } label ? Cut(label, egress.MaxTextLength) : null,
-            value is null ? null : Cut(value, egress.MaxTextLength), node.Actions, states, depth, withheld);
+            value is null ? null : Cut(value, egress.MaxTextLength), signIn ? [] : node.Actions, states, depth, withheld);
     }
 
     private static string Cut(string text, int most) => text.Length <= most ? text : text[..most];

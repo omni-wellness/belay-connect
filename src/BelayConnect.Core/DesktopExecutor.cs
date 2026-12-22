@@ -13,14 +13,18 @@ public sealed class DesktopExecutor(
 {
     /// <summary>The most the controller will keep of one window.</summary>
     private const int ActionNodes = 5000;
-    // The controller has already walked the window once more by the time it answers, so the first look can be soon.
+    // Most programs show a change at once; the few that do not are looked at again.
     private static readonly TimeSpan[] ReadbackWaits = [.. new[] { 50, 250, 500, 500, 850 }.Select(ms => TimeSpan.FromMilliseconds(ms))];
     private static readonly HashSet<string> Actions = ["press", "invoke", "focus", "select", "expand", "collapse", "set_text", "set_value"];
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _known = new();
     private volatile bool _suspended = true;
+    private volatile Seen? _seen;
 
-    public void Suspend() => _suspended = true;
+    /// <summary>What the last step's own readback saw, for a step that follows at once.</summary>
+    private sealed record Seen(string WindowId, string RunRef, long At, long Takeovers, NocaSnapshot Window);
+
+    public void Suspend() => (_suspended, _seen) = (true, null);
     public void Allow() => _suspended = false;
 
     public async Task<DesktopOutcome> ExecuteAsync(DesktopRequest request, CancellationToken ct)
@@ -124,7 +128,7 @@ public sealed class DesktopExecutor(
             throw new ProtocolException("approval_required");
 
         // Read here first. The controller's own reading takes seconds in a large window, and most refusals need none of it.
-        var before = await screen.ReadAsync(act.WindowId, ActionNodes, ct);
+        var before = JustSeen(rule, act, request, takeovers) ?? await screen.ReadAsync(act.WindowId, ActionNodes, ct);
         var (_, matched, problem) = Target(rule, act, request, before);
         if (problem is not null) return problem;
         // Nobody has touched the computer up to here. The window is brought forward, and a person is looked for again from there.
@@ -142,6 +146,27 @@ public sealed class DesktopExecutor(
         if (sent == Dispatch.Unknown) return DesktopOutcome.Uncertain("send_unconfirmed") with { IdentifiersMatched = matched };
         var outcome = await ReadBackAsync(request, rule, act, before.Nodes, takeovers, ct);
         return outcome with { IdentifiersMatched = matched };
+    }
+
+    /// <summary>
+    /// The window as the step before this one was confirmed in, if that was a moment ago, for the same task, with nobody at the
+    /// computer since, and the step can be done in it. It never refuses anything, and it is not what the action rests on: the
+    /// controller reads the window now, and every check is made again on that.
+    /// </summary>
+    private NocaSnapshot? JustSeen(AppRule rule, ActTerms act, DesktopRequest request, long takeovers)
+    {
+        var seen = _seen;
+        _seen = null;
+        if (seen is null || seen.WindowId != act.WindowId || seen.RunRef != request.RunRef || seen.Takeovers != takeovers
+            || time.GetElapsedTime(seen.At) > TimeSpan.FromMilliseconds(1500)) return null;
+        try
+        {
+            return Target(rule, act, request, seen.Window).Problem is null ? seen.Window : null;
+        }
+        catch (ProtocolException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The one control the step names, if everything about it and the chart is as it must be.</summary>
@@ -211,6 +236,7 @@ public sealed class DesktopExecutor(
                 if (!Holds(after.Nodes, act.Readback)) continue;
                 // A person's own typing could have made it true.
                 if (presence.TakeoverCount != takeovers) return DesktopOutcome.Uncertain("human_takeover");
+                _seen = new Seen(act.WindowId, request.RunRef, time.GetTimestamp(), takeovers, after);
                 return new DesktopOutcome(Outcomes.Verified, "ok", Nodes: request.MayShow
                     ? ScreenView.New(Blocks.Without(request.Policy, before), Blocks.Without(request.Policy, after.Nodes), request.Policy.Egress) : null);
             }
