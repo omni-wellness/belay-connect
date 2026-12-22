@@ -8,7 +8,7 @@ using BelayConnect.Windows;
 namespace BelayConnect.Desktop;
 
 /// <summary>
-/// The interactive half: keeps the pipe to the service, runs the controller while the service says it may run, reports a
+/// The interactive half: keeps the pipe to the service, runs the hands while the service says it may run, reports a
 /// person's input, and carries out the commands the service has verified. Losing the service stops everything here.
 /// </summary>
 public sealed class Controller : IAsyncDisposable
@@ -20,7 +20,7 @@ public sealed class Controller : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _gate = new();
     private IpcPeer? _peer;
-    private NocaProcess? _noca;
+    private IHandsProcess? _hands;
     private DesktopExecutor? _executor;
     private string _address = "";
     private long _quietFrom;
@@ -100,15 +100,16 @@ public sealed class Controller : IAsyncDisposable
         lock (_gate)
         {
             var run = wanted.MayRun && !_presence.Locked;
-            if (!run || wanted.Address != _address || _noca is { Running: false }) CloseController();
-            if (!run || _noca is not null) return;
+            if (!run || wanted.Address != _address || _hands is { Running: false }) CloseController();
+            if (!run || _hands is not null) return;
             try
             {
-                _noca = new NocaProcess(
-                    Path.Combine(AppContext.BaseDirectory, "noca", "computer_controller.exe"), IPAddress.Parse(wanted.Address), Work);
+                _hands = OwnChosen()
+                    ? new OwnHands(Environment.ProcessPath!, _presence)
+                    : new NocaProcess(Path.Combine(AppContext.BaseDirectory, "noca", "computer_controller.exe"), IPAddress.Parse(wanted.Address), Work);
                 var processes = new ProcessInspector();
                 _executor = new DesktopExecutor(
-                    new WindowsScreen(_presence), _noca.Client, processes, _presence, TimeProvider.System, new LiveView(processes, _presence));
+                    new WindowsScreen(_presence), _hands.Hands, processes, _presence, TimeProvider.System, new LiveView(processes, _presence));
                 _address = wanted.Address;
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -118,14 +119,24 @@ public sealed class Controller : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// NOCA, unless an administrator of this computer has chosen Belay Connect's own hands here (docs/OWN-HANDS.md). Only an
+    /// administrator can write there. Neither ever stands in for the other within a step: that could do it twice.
+    /// </summary>
+    private static bool OwnChosen()
+    {
+        using var settings = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Belay Connect");
+        return settings?.GetValue("Hands") as string == "own";
+    }
+
     private void CloseController()
     {
         lock (_gate)
         {
             _executor?.Suspend();
             _executor = null;
-            _noca?.Dispose();
-            _noca = null;
+            _hands?.Dispose();
+            _hands = null;
             _address = "";
         }
     }
@@ -155,12 +166,12 @@ public sealed class Controller : IAsyncDisposable
         if (reason.Length > 0)
         {
             _executor?.Suspend();
-            _noca?.MayAct(false);
+            _hands?.MayAct(false);
             return;
         }
         // The hand that pressed "Allow" is still on the mouse.
         _quietFrom = Environment.TickCount64 + 1500;
-        _noca?.MayAct(true);
+        _hands?.MayAct(true);
         _executor?.Allow();
     }
 

@@ -17,7 +17,7 @@ namespace BelayConnect.Windows;
 /// Started for the signed-in person, on the tunnel address, with a certificate and two credentials made for this one start.
 /// The acting credential is in the file it reads only while a run may act; taking it out takes effect on its next request.
 /// </summary>
-public sealed class NocaProcess : IDisposable
+public sealed class NocaProcess : IHandsProcess
 {
     public const int Port = 8000;
     private const string ObserveScope = "computer.observe.semantic";
@@ -34,6 +34,7 @@ public sealed class NocaProcess : IDisposable
     private volatile bool _mayAct;
 
     public INoca Client { get; }
+    public IHands Hands { get; }
     public bool Running => !_process.HasExited;
 
     public NocaProcess(string executable, IPAddress address, string workDirectory, int port = Port)
@@ -94,6 +95,7 @@ public sealed class NocaProcess : IDisposable
             },
         }) { BaseAddress = new Uri($"https://{address}:{port}"), Timeout = TimeSpan.FromSeconds(20) };
         Client = new NocaClient(_http, () => _observe, () => _mayAct ? _act : null);
+        Hands = new NocaHands(Client);
     }
 
     public void MayAct(bool allowed)
@@ -131,7 +133,8 @@ public sealed class NocaProcess : IDisposable
         File.Move(path + ".new", path, overwrite: true);
     }
 
-    private static SafeFileHandle Job()
+    /// <summary>Whatever is put in it ends when it is closed, also when this program is killed.</summary>
+    internal static SafeFileHandle Job()
     {
         var job = Native.CreateJobObject(0, 0);
         if (job.IsInvalid) throw new Win32Exception(Marshal.GetLastPInvokeError());

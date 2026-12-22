@@ -6,11 +6,17 @@ using BelayConnect.Protocol;
 
 namespace BelayConnect.Core;
 
-public sealed record NocaWindow(string RootId, int? ProcessId, string Title, bool Active, bool Focused, string Bounds = "");
+public sealed record NocaWindow(string RootId, int? ProcessId, string Title, bool Active, bool Focused, string Bounds = "",
+    // The program has a question of its own open in front of it.
+    bool Asking = false);
 
 public sealed record NocaNode(
     string Ref, string? ParentRef, string Role, string? Name, string? Value, string? Text, bool Protected, bool Enabled,
-    IReadOnlyList<string> Actions, IReadOnlyList<string> States, int Depth);
+    IReadOnlyList<string> Actions, IReadOnlyList<string> States, int Depth)
+{
+    /// <summary>A state of our own: the program has a question open in front of this, so a person could not use it. Never sent to Belay.</summary>
+    public const string Behind = "behind_question";
+}
 
 public sealed record NocaSnapshot(string StateId, IReadOnlyList<NocaNode> Nodes, bool Truncated);
 
@@ -104,7 +110,13 @@ public sealed class NocaClient(HttpClient http, Func<string> observeToken, Func<
         if (token is null) return Dispatch.NotSent;
         var step = new JsonObject { ["action"] = action, ["target"] = new JsonObject { ["ref"] = reference } };
         if (action == "set_text") step["text"] = text ?? "";
-        if (action == "set_value") step["value"] = text ?? "";
+        if (action == "set_value")
+        {
+            // The controller takes a number here and nothing that only looks like one.
+            if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number)
+                || !double.IsFinite(number)) return Dispatch.NotSent;
+            step["value"] = number;
+        }
         JsonObject data;
         try
         {
@@ -227,4 +239,48 @@ public sealed class NocaScreen(INoca noca) : IScreen
     public Task<IReadOnlyList<NocaWindow>> WindowsAsync(CancellationToken ct) => noca.WindowsAsync(false, null, ct);
     public Task FrontAsync(string windowId, CancellationToken ct) => Task.CompletedTask;
     public Task<NocaSnapshot> ReadAsync(string windowId, int maxNodes, CancellationToken ct) => noca.SnapshotAsync(windowId, false, maxNodes, ct);
+}
+
+/// <summary>NOCA as the hands: it reads the window for itself under its acting credential, and acts on what it read.</summary>
+public sealed class NocaHands(INoca noca) : IHands
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _known = new();
+
+    public async Task<NocaSnapshot> LookAsync(NocaWindow window, bool alone, int maxNodes, CancellationToken ct)
+    {
+        // Listing every window costs the controller over a second on Windows. Its name for a window does not change while the
+        // window lives, so a match once made is used until the controller says otherwise.
+        if (_known.TryGetValue(window.RootId, out var root))
+        {
+            try
+            {
+                return OpenLists.Once(await noca.SnapshotAsync(root, forAction: true, maxNodes, ct));
+            }
+            catch (ProtocolException e) when (e.Code == "controller_refused")
+            {
+                _known.TryRemove(window.RootId, out _);
+            }
+        }
+        root = await SameWindowAsync(window, alone, ct);
+        var grounds = OpenLists.Once(await noca.SnapshotAsync(root, forAction: true, maxNodes, ct));
+        _known[window.RootId] = root;
+        return grounds;
+    }
+
+    public async Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, CancellationToken ct) =>
+        new(await noca.ActAsync(stateId, reference, action, text, requestId, ct));
+
+    /// <summary>
+    /// The acting credential's own id for the window that was read. The two are matched by everything the controller says of a
+    /// window, and must match one to one: two alike could be two charts.
+    /// </summary>
+    private async Task<string> SameWindowAsync(NocaWindow window, bool alone, CancellationToken ct)
+    {
+        var found = (await noca.WindowsAsync(true, window.ProcessId, ct)).Where(other => Alike(other, window)).ToList();
+        if (!alone || found.Count > 1) throw new ProtocolException("window_ambiguous");
+        return found.Count == 1 ? found[0].RootId : throw new ProtocolException("window_changed");
+    }
+
+    internal static bool Alike(NocaWindow one, NocaWindow other) =>
+        one.ProcessId == other.ProcessId && one.Title == other.Title && one.Bounds == other.Bounds;
 }

@@ -31,14 +31,69 @@ public static partial class TopWindows
     [LibraryImport("user32.dll")] private static partial int SetForegroundWindow(nint window);
     [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, byte[] events, int size);
 
+    [LibraryImport("user32.dll")] private static partial int IsWindowEnabled(nint window);
+    [LibraryImport("user32.dll")] private static partial nint GetLastActivePopup(nint window);
+    [LibraryImport("user32.dll")] private static partial int IsWindow(nint window);
+    [LibraryImport("user32.dll")] private static partial nint GetWindow(nint window, uint which);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")] private static partial int PostMessage(nint window, uint message, nint first, nint second);
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] private static partial nint SendMessageTimeout(nint window, uint message, nint first, nint second, uint how, uint ms, out nint answer);
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", StringMarshalling = StringMarshalling.Utf16)] private static partial int GetClassName(nint window, [Out] char[] text, int most);
+
     public static nint Foreground() => GetForegroundWindow();
+
+    /// <summary>The whole window that something is in.</summary>
+    public static nint Whole(nint inside)
+    {
+        const uint root = 2;
+        return GetAncestor(inside, root) is var window and not 0 ? window : inside;
+    }
+
+    /// <summary>Whether the window has the front, itself or by a question of its own that is open.</summary>
+    public static bool InFront(nint window)
+    {
+        const uint owner = 4;
+        // Asked for one at a time: Windows' own search for the outermost owner passes over windows that can be resized.
+        var front = GetForegroundWindow();
+        for (var i = 0; i < 16 && front != 0 && front != window; i++) front = GetWindow(front, owner);
+        return front == window && window != 0;
+    }
+
+    /// <summary>
+    /// Whether it is one of Windows' own buttons, whatever the program was built with. Those take a click as a message.
+    /// </summary>
+    public static bool IsButton(nint control)
+    {
+        var name = new char[128];
+        return new string(name, 0, Math.Max(0, GetClassName(control, name, name.Length))).Contains("button", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Leaves a click with a button and waits until the program has seen to it. Automation's own press is answered only when the
+    /// program is done, and older programs answer no one at all while a question that press opened is waiting.
+    /// </summary>
+    public static bool Click(nint button)
+    {
+        const uint click = 0xF5;
+        if (PostMessage(button, click, 0, 0) == 0) return false;
+        // Asked twice: the first answer can come just before the click is taken up, the second only after.
+        var until = Environment.TickCount64 + 60_000;
+        for (var answered = 0; answered < 2 && Environment.TickCount64 < until;)
+        {
+            Thread.Sleep(20);
+            if (SendMessageTimeout(button, 0, 0, 0, 0, 250, out _) != 0) answered++;
+            else if (IsWindow(button) == 0) break; // It closed its own window.
+        }
+        return true;
+    }
+
+    /// <summary>Whether a person could use the window: a program turns one off while a question of its own is open in front of it.</summary>
+    public static bool Usable(nint window) => IsWindowEnabled(window) != 0;
 
     /// <summary>The title of the window that something is in.</summary>
     public static string Title(nint inside)
     {
-        const uint root = 2;
         var text = new char[512];
-        var length = GetWindowText(GetAncestor(inside, root) is var window and not 0 ? window : inside, text, text.Length);
+        var length = GetWindowText(Whole(inside), text, text.Length);
         return new string(text, 0, Math.Max(0, length));
     }
 
@@ -50,10 +105,11 @@ public static partial class TopWindows
     {
         const int inputSize = 40;
         _ = SendInput(1, new byte[inputSize], inputSize);
-        _ = SetForegroundWindow(window);
-        for (var i = 0; i < 20; i++)
+        _ = SetForegroundWindow(GetLastActivePopup(window) is var question and not 0 ? question : window);
+        // Windows can wait a while on the program that has the front before it takes it away.
+        for (var i = 0; i < 60; i++)
         {
-            if (GetForegroundWindow() == window) return true;
+            if (InFront(window)) return true;
             Thread.Sleep(15);
         }
         return false;

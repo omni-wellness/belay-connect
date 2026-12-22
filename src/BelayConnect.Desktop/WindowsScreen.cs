@@ -16,6 +16,7 @@ namespace BelayConnect.Desktop;
 public sealed class WindowsScreen(Presence presence) : IScreen
 {
     private const int TitleBar = 50037;
+    private const int Window = 50032;
     private static readonly Dictionary<int, string> Roles = new()
     {
         [50000] = "button", [50002] = "checkbox", [50003] = "combobox", [50004] = "textbox", [50005] = "link", [50006] = "image", [50007] = "list_item",
@@ -25,14 +26,14 @@ public sealed class WindowsScreen(Presence presence) : IScreen
         [50033] = "pane", [50036] = "table",
     };
 
-    private static readonly Property[] Wanted =
+    internal static readonly Property[] Wanted =
     [
         Property.UIA_NamePropertyId, Property.UIA_ControlTypePropertyId, Property.UIA_IsPasswordPropertyId, Property.UIA_IsEnabledPropertyId,
         Property.UIA_IsKeyboardFocusablePropertyId, Property.UIA_IsInvokePatternAvailablePropertyId, Property.UIA_IsValuePatternAvailablePropertyId,
         Property.UIA_IsSelectionItemPatternAvailablePropertyId, Property.UIA_IsExpandCollapsePatternAvailablePropertyId,
         Property.UIA_IsTogglePatternAvailablePropertyId, Property.UIA_IsRangeValuePatternAvailablePropertyId, Property.UIA_ValueValuePropertyId,
         Property.UIA_ValueIsReadOnlyPropertyId, Property.UIA_RangeValueValuePropertyId, Property.UIA_SelectionItemIsSelectedPropertyId,
-        Property.UIA_ExpandCollapseExpandCollapseStatePropertyId, Property.UIA_ToggleToggleStatePropertyId,
+        Property.UIA_ExpandCollapseExpandCollapseStatePropertyId, Property.UIA_ToggleToggleStatePropertyId, Property.UIA_NativeWindowHandlePropertyId,
     ];
 
     internal static IUIAutomation Automation() => (IUIAutomation)new CUIAutomation();
@@ -52,7 +53,7 @@ public sealed class WindowsScreen(Presence presence) : IScreen
                 var box = element.CurrentBoundingRectangle;
                 found.Add(new NocaWindow(
                     Id(window), window.ProcessId, element.CurrentName.ToString() ?? "", window.Handle == active, false,
-                    NocaClient.Rectangle(box.left, box.top, box.right - box.left, box.bottom - box.top)));
+                    NocaClient.Rectangle(box.left, box.top, box.right - box.left, box.bottom - box.top), !TopWindows.Usable(window.Handle)));
             }
             catch (COMException)
             {
@@ -60,64 +61,78 @@ public sealed class WindowsScreen(Presence presence) : IScreen
             }
         }
         return found;
-    }, ct);
+    }, ct).WaitAsync(ct); // A program that does not answer holds up the thread that asked it, not whoever is waiting.
 
     /// <summary>The handle with its process, so a handle given to another window later is another id.</summary>
-    private static string Id(TopWindow window) => $"w{window.Handle:x}.{window.ProcessId}.{window.Started:x}";
+    internal static string Id(TopWindow window) => $"w{window.Handle:x}.{window.ProcessId}.{window.Started:x}";
 
-    public Task<NocaSnapshot> ReadAsync(string windowId, int maxNodes, CancellationToken ct) => Task.Run(() =>
+    public Task<NocaSnapshot> ReadAsync(string windowId, int maxNodes, CancellationToken ct) =>
+        Task.Run(() => OpenLists.Once(Read(Automation(), Find(windowId), maxNodes, null, ct)), ct).WaitAsync(ct);
+
+    internal static TopWindow Find(string windowId) =>
+        TopWindows.All().Find(item => Id(item) == windowId) ?? throw new ProtocolException("window_gone");
+
+    /// <param name="kept">Filled with the control behind each node, in the same order, for whoever is to use one of them.</param>
+    internal static NocaSnapshot Read(IUIAutomation automation, TopWindow window, int maxNodes, List<IUIAutomationElement>? kept, CancellationToken ct)
     {
-        var window = TopWindows.All().Find(item => Id(item) == windowId) ?? throw new ProtocolException("window_gone");
         try
         {
-            var automation = Automation();
-            var everything = automation.CreateCacheRequest();
-            foreach (var property in Wanted) everything.AddProperty(property);
-            everything.TreeScope = TreeScope.TreeScope_Subtree;
+            var everything = Request(automation, TreeScope.TreeScope_Subtree);
             everything.TreeFilter = automation.ControlViewCondition;
-            everything.AutomationElementMode = AutomationElementMode.AutomationElementMode_None;
+            if (kept is null) everything.AutomationElementMode = AutomationElementMode.AutomationElementMode_None;
             var root = automation.ElementFromHandleBuildCache((HWND)window.Handle, everything);
             var nodes = new List<NocaNode>();
-            var whole = Walk(root, null, 0, nodes, maxNodes, ct);
-            return new NocaSnapshot(windowId, nodes, !whole);
+            var whole = Walk(root, null, 0, !TopWindows.Usable(window.Handle), nodes, kept, maxNodes, ct);
+            return new NocaSnapshot(Id(window), nodes, !whole);
         }
         catch (COMException)
         {
             throw new ProtocolException("window_gone");
         }
-    }, ct);
+    }
+
+    internal static IUIAutomationCacheRequest Request(IUIAutomation automation, TreeScope scope)
+    {
+        var request = automation.CreateCacheRequest();
+        foreach (var property in Wanted) request.AddProperty(property);
+        request.TreeScope = scope;
+        return request;
+    }
 
     public Task FrontAsync(string windowId, CancellationToken ct) => Task.Run(() =>
     {
-        var window = TopWindows.All().Find(item => Id(item) == windowId) ?? throw new ProtocolException("window_gone");
-        if (TopWindows.Foreground() == window.Handle) return;
+        var window = Find(windowId);
+        if (TopWindows.InFront(window.Handle)) return;
         var front = false;
         presence.Mine(() => front = TopWindows.Front(window.Handle));
         // From behind, the action would bring it forward by a key press of its own and be taken for a person's.
         if (!front) throw new ProtocolException("window_behind");
-    }, ct);
+    }, ct).WaitAsync(ct);
 
     /// <summary>False when there was more than <paramref name="most"/>: the caller then judges nothing by it.</summary>
-    private static bool Walk(IUIAutomationElement element, string? parent, int depth, List<NocaNode> nodes, int most, CancellationToken ct)
+    private static bool Walk(IUIAutomationElement element, string? parent, int depth, bool behind, List<NocaNode> nodes, List<IUIAutomationElement>? kept, int most, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var type = Value(element, Property.UIA_ControlTypePropertyId) as int? ?? 0;
         if (type == TitleBar) return true;
         if (nodes.Count >= most || depth > 60) return false;
         var reference = "n" + nodes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        nodes.Add(Node(element, type, reference, parent, depth));
+        // A question the program has opened is read as part of its window, and has a window of its own that can be used.
+        if (type == Window && Value(element, Property.UIA_NativeWindowHandlePropertyId) is int handle and not 0) behind = !TopWindows.Usable(handle);
+        nodes.Add(Node(element, type, reference, parent, depth, behind));
+        kept?.Add(element);
         // Null, not empty, for a control with nothing in it.
         if (element.GetCachedChildren() is not { } children) return true;
         for (var i = 0; i < children.Length; i++)
         {
             var child = children.GetElement(i);
-            if (!Walk(child, reference, depth + 1, nodes, most, ct)) return false;
-            Marshal.ReleaseComObject(child);
+            if (!Walk(child, reference, depth + 1, behind, nodes, kept, most, ct)) return false;
+            if (kept is null) Marshal.ReleaseComObject(child);
         }
         return true;
     }
 
-    private static NocaNode Node(IUIAutomationElement element, int type, string reference, string? parent, int depth)
+    internal static NocaNode Node(IUIAutomationElement element, int type, string reference, string? parent, int depth, bool behind)
     {
         bool Is(Property property, object expected) => expected.Equals(Value(element, property));
         // Unknown counts as a password: it is then withheld and refused, never shown.
@@ -141,6 +156,7 @@ public sealed class WindowsScreen(Presence presence) : IScreen
         if (Is(Property.UIA_SelectionItemIsSelectedPropertyId, true)) states.Add("selected");
         if (Is(Property.UIA_IsTogglePatternAvailablePropertyId, true) && Is(Property.UIA_ToggleToggleStatePropertyId, 1)) states.Add("checked");
         if (valued && fixedValue) states.Add("read_only");
+        if (behind) states.Add(NocaNode.Behind);
         var value = secret ? null : Value(element, valued ? Property.UIA_ValueValuePropertyId : Property.UIA_RangeValueValuePropertyId) switch
         {
             string text when valued => text,
@@ -153,5 +169,5 @@ public sealed class WindowsScreen(Presence presence) : IScreen
     }
 
     /// <summary>What the program itself answers. A property it does not support comes back as an object that equals nothing here.</summary>
-    private static object? Value(IUIAutomationElement element, Property property) => element.GetCachedPropertyValueEx(property, false);
+    internal static object? Value(IUIAutomationElement element, Property property) => element.GetCachedPropertyValueEx(property, false);
 }

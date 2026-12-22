@@ -39,18 +39,33 @@ public sealed class Presence : IPresence, IDisposable
         }
     }
 
+    /// <summary>The same for the hands, which are a program of their own and say when Windows last noted input they made.</summary>
+    public async Task<T> MineAsync<T>(Func<Task<T>> act, Func<T, long?> input)
+    {
+        Interlocked.Increment(ref _acting);
+        try
+        {
+            var done = await act();
+            if (input(done) is { } at) Interlocked.Exchange(ref _mine, at);
+            return done;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _acting);
+        }
+    }
+
     public bool Acting => Volatile.Read(ref _acting) > 0;
 
     public bool WasMine(long count) => Interlocked.Read(ref _mine) == count;
 
-    public long TakeoverCount
+    public long TakeoverCount => LastInput();
+
+    public static long LastInput()
     {
-        get
-        {
-            var info = new Native.LastInputInfo { Size = 8 };
-            // Unknown is not "nobody": every reading then differs from the last.
-            return Native.GetLastInputInfo(ref info) ? info.Time : Environment.TickCount64;
-        }
+        var info = new Native.LastInputInfo { Size = 8 };
+        // Unknown is not "nobody": every reading then differs from the last.
+        return Native.GetLastInputInfo(ref info) ? info.Time : Environment.TickCount64;
     }
 
     private void Switched(object sender, SessionSwitchEventArgs e)

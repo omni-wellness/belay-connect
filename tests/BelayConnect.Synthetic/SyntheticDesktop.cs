@@ -315,7 +315,7 @@ public sealed class DesktopLink : IDesktopChannel, IAsyncDisposable
     public DesktopLink(HttpClient controller, Func<string> observe, Func<string?> act, IProcessInspector processes, IPresence presence, ILiveView? live = null)
     {
         var client = new NocaClient(controller, observe, act);
-        _executor = new DesktopExecutor(new NocaScreen(client), client, processes, presence, TimeProvider.System, live);
+        _executor = new DesktopExecutor(new NocaScreen(client), new NocaHands(client), processes, presence, TimeProvider.System, live);
         var toDesktop = new System.IO.Pipelines.Pipe();
         var toService = new System.IO.Pipelines.Pipe();
         _service = new IpcPeer(new Duplex(toService.Reader.AsStream(), toDesktop.Writer.AsStream()), (_, _, _) => Task.FromResult<object?>(null));

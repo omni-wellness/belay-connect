@@ -64,6 +64,32 @@ public interface IScreen
     Task FrontAsync(string windowId, CancellationToken ct);
 }
 
+/// <summary>
+/// What presses and types. It looks at the window for itself first, and acts on one control of what it then saw. It never
+/// says that an action worked, only whether it was sent: <see cref="IScreen"/> reads what came of it.
+/// </summary>
+public interface IHands
+{
+    /// <param name="alone">No other window is just like this one, for hands that know windows by how they look.</param>
+    Task<NocaSnapshot> LookAsync(NocaWindow window, bool alone, int maxNodes, CancellationToken ct);
+    Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, CancellationToken ct);
+}
+
+/// <summary>
+/// <c>Why</c> is the refusal's code when nothing was sent. <c>Input</c> is <see cref="IPresence.TakeoverCount"/> as the action
+/// itself left it, when it made input of its own: without it, that would be taken for a person's.
+/// </summary>
+public readonly record struct Sending(Dispatch Dispatch, string Why = "not_sent", long? Input = null);
+
+/// <summary>Hands that run as a program of their own, which ends when this is disposed of.</summary>
+public interface IHandsProcess : IDisposable
+{
+    IHands Hands { get; }
+    bool Running { get; }
+    /// <summary>Nothing is sent after this was called with false. One already under way is not taken back.</summary>
+    void MayAct(bool allowed);
+}
+
 /// <summary>The live view: a picture of the allowed program, and one person's input into it.</summary>
 public interface ILiveView
 {

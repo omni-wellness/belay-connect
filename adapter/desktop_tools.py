@@ -44,6 +44,11 @@ SAY = {
     "declined_here": "The person at the computer said no to this task.",
     "already_so": "The screen already shows that, so the step was not done. If the step is still needed, say something else that will show it worked.",
     "control_disabled": "That control is greyed out.",
+    "question_open": "The program is asking something in front of that, so nothing behind it can be used. Read the screen and deal "
+    "with what it asks first, or tell the person.",
+    "control_changed": "The screen changed just before the step, so it was not done. Read it again and decide again.",
+    "program_busy": "The program is not answering, so the step was not done. Try once more, then tell the person.",
+    "value_out_of_range": "That control does not go that far, so nothing was changed.",
     "control_denied": "The clinic does not allow that control to be used.",
     "window_too_large": "The window shows too much to be checked safely. Ask the person to close or narrow part of it.",
     "waiting_for_approval": "The person has not answered yet. Ask again once they have.",

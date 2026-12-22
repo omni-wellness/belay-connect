@@ -9,20 +9,19 @@ namespace BelayConnect.Core;
 /// window, which patient it shows, whether a person is using the computer, and whether the action did what was intended.
 /// </summary>
 public sealed class DesktopExecutor(
-    IScreen screen, INoca noca, IProcessInspector processes, IPresence presence, TimeProvider time, ILiveView? live = null)
+    IScreen screen, IHands hands, IProcessInspector processes, IPresence presence, TimeProvider time, ILiveView? live = null)
 {
-    /// <summary>The most the controller will keep of one window.</summary>
+    /// <summary>The most that is kept of one window.</summary>
     private const int ActionNodes = 5000;
     // Most programs show a change at once; the few that do not are looked at again.
     private static readonly TimeSpan[] ReadbackWaits = [.. new[] { 50, 250, 500, 500, 850 }.Select(ms => TimeSpan.FromMilliseconds(ms))];
     private static readonly HashSet<string> Actions = ["press", "invoke", "focus", "select", "expand", "collapse", "set_text", "set_value"];
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _known = new();
     private volatile bool _suspended = true;
     private volatile Seen? _seen;
 
     /// <summary>What the last step's own readback saw, for a step that follows at once.</summary>
-    private sealed record Seen(string WindowId, string RunRef, long At, long Takeovers, NocaSnapshot Window);
+    private sealed record Seen(string WindowId, bool Asking, string RunRef, long At, long Takeovers, NocaSnapshot Window);
 
     public void Suspend() => (_suspended, _seen) = (true, null);
     public void Allow() => _suspended = false;
@@ -127,37 +126,37 @@ public sealed class DesktopExecutor(
             && request.ApprovedDigest != Digests.Action(request.EndpointId, request.RunRef, act))
             throw new ProtocolException("approval_required");
 
-        // Read here first. The controller's own reading takes seconds in a large window, and most refusals need none of it.
-        var before = JustSeen(rule, act, request, takeovers) ?? await screen.ReadAsync(act.WindowId, ActionNodes, ct);
+        // Read here first. The hands' own reading can take seconds in a large window, and most refusals need none of it.
+        var before = JustSeen(rule, act, request, takeovers, window.Asking) ?? await screen.ReadAsync(act.WindowId, ActionNodes, ct);
         var (_, matched, problem) = Target(rule, act, request, before);
         if (problem is not null) return problem;
         // Nobody has touched the computer up to here. The window is brought forward, and a person is looked for again from there.
         Gate(takeovers);
         await screen.FrontAsync(act.WindowId, ct);
         takeovers = presence.TakeoverCount;
-        // Then the controller's, which the action is grounded in: the same checks on the same window, a moment later.
-        var grounds = await GroundsAsync(window, alone, ct);
+        // Then the hands' own, which the action is grounded in: the same checks on the same window, a moment later.
+        var grounds = await hands.LookAsync(window, alone, ActionNodes, ct);
         var (target, _, changed) = Target(rule, act, request, grounds);
         if (changed is not null) return changed;
         Gate(takeovers);
 
-        var sent = await noca.ActAsync(grounds.StateId, target!.Ref, act.Action, act.Text, request.RequestId, ct);
-        if (sent == Dispatch.NotSent) return DesktopOutcome.Refused("not_sent") with { IdentifiersMatched = matched };
-        if (sent == Dispatch.Unknown) return DesktopOutcome.Uncertain("send_unconfirmed") with { IdentifiersMatched = matched };
-        var outcome = await ReadBackAsync(request, rule, act, before.Nodes, takeovers, ct);
+        var sent = await hands.ActAsync(grounds.StateId, target!.Ref, act.Action, act.Text, request.RequestId, ct);
+        if (sent.Dispatch == Dispatch.NotSent) return DesktopOutcome.Refused(sent.Why) with { IdentifiersMatched = matched };
+        if (sent.Dispatch == Dispatch.Unknown) return DesktopOutcome.Uncertain("send_unconfirmed") with { IdentifiersMatched = matched };
+        var outcome = await ReadBackAsync(request, rule, act, before.Nodes, sent.Input ?? takeovers, ct);
         return outcome with { IdentifiersMatched = matched };
     }
 
     /// <summary>
     /// The window as the step before this one was confirmed in, if that was a moment ago, for the same task, with nobody at the
     /// computer since, and the step can be done in it. It never refuses anything, and it is not what the action rests on: the
-    /// controller reads the window now, and every check is made again on that.
+    /// hands read the window now, and every check is made again on that.
     /// </summary>
-    private NocaSnapshot? JustSeen(AppRule rule, ActTerms act, DesktopRequest request, long takeovers)
+    private NocaSnapshot? JustSeen(AppRule rule, ActTerms act, DesktopRequest request, long takeovers, bool asking)
     {
         var seen = _seen;
         _seen = null;
-        if (seen is null || seen.WindowId != act.WindowId || seen.RunRef != request.RunRef || seen.Takeovers != takeovers
+        if (seen is null || seen.WindowId != act.WindowId || seen.Asking != asking || seen.RunRef != request.RunRef || seen.Takeovers != takeovers
             || time.GetElapsedTime(seen.At) > TimeSpan.FromMilliseconds(1500)) return null;
         try
         {
@@ -189,32 +188,13 @@ public sealed class DesktopExecutor(
         var target = found[0];
         if (Blocks.In(request.Policy, window.Nodes).Contains(target.Ref)) throw new ProtocolException("blocked");
         if (target.Protected) throw new ProtocolException("sign_in_is_yours");
+        // Windows' automation would still press it, and no program expects that.
+        if (target.States.Contains(NocaNode.Behind)) throw new ProtocolException("question_open");
         if (!target.Enabled) throw new ProtocolException("control_disabled");
         if (!target.Actions.Contains(act.Action)) throw new ProtocolException("action_unavailable");
         // An expectation that already holds would "verify" an action that did nothing.
         if (act.Action is not "focus" && Holds(window.Nodes, act.Readback)) throw new ProtocolException("already_so");
         return (target, matched, null);
-    }
-
-    private async Task<NocaSnapshot> GroundsAsync(NocaWindow window, bool alone, CancellationToken ct)
-    {
-        // Listing every window costs the controller over a second on Windows. Its name for a window does not change while the
-        // window lives, so a match once made is used until the controller says otherwise.
-        if (_known.TryGetValue(window.RootId, out var root))
-        {
-            try
-            {
-                return await noca.SnapshotAsync(root, forAction: true, ActionNodes, ct);
-            }
-            catch (ProtocolException e) when (e.Code == "controller_refused")
-            {
-                _known.TryRemove(window.RootId, out _);
-            }
-        }
-        root = await SameWindowAsync(window, alone, ct);
-        var grounds = await noca.SnapshotAsync(root, forAction: true, ActionNodes, ct);
-        _known[window.RootId] = root;
-        return grounds;
     }
 
     private async Task<DesktopOutcome> ReadBackAsync(
@@ -236,7 +216,7 @@ public sealed class DesktopExecutor(
                 if (!Holds(after.Nodes, act.Readback)) continue;
                 // A person's own typing could have made it true.
                 if (presence.TakeoverCount != takeovers) return DesktopOutcome.Uncertain("human_takeover");
-                _seen = new Seen(act.WindowId, request.RunRef, time.GetTimestamp(), takeovers, after);
+                _seen = new Seen(act.WindowId, after.Nodes.Any(node => node.States.Contains(NocaNode.Behind)), request.RunRef, time.GetTimestamp(), takeovers, after);
                 return new DesktopOutcome(Outcomes.Verified, "ok", Nodes: request.MayShow
                     ? ScreenView.New(Blocks.Without(request.Policy, before), Blocks.Without(request.Policy, after.Nodes), request.Policy.Egress) : null);
             }
@@ -260,25 +240,11 @@ public sealed class DesktopExecutor(
         var rule = Owner(window, policy);
         if (rule is null || rule.AppId != appId) throw new ProtocolException("app_not_allowed");
         if (Blocked(rule, window, policy)) throw new ProtocolException("blocked");
-        return (rule, window, all.Count(item => Alike(item, window)) == 1);
+        return (rule, window, all.Count(item => NocaHands.Alike(item, window)) == 1);
     }
 
     private static bool Blocked(AppRule rule, NocaWindow window, EndpointPolicy policy) =>
         Blocks.HasProgram(policy, rule.ExecutableName) || Blocks.HasWords(policy, window.Title);
-
-    private static bool Alike(NocaWindow one, NocaWindow other) =>
-        one.ProcessId == other.ProcessId && one.Title == other.Title && one.Bounds == other.Bounds;
-
-    /// <summary>
-    /// The acting credential's own id for the window that was read. The two are matched by everything the controller says of a
-    /// window, and must match one to one: two alike could be two charts.
-    /// </summary>
-    private async Task<string> SameWindowAsync(NocaWindow window, bool alone, CancellationToken ct)
-    {
-        var found = (await noca.WindowsAsync(true, window.ProcessId, ct)).Where(other => Alike(other, window)).ToList();
-        if (!alone || found.Count > 1) throw new ProtocolException("window_ambiguous");
-        return found.Count == 1 ? found[0].RootId : throw new ProtocolException("window_changed");
-    }
 
     private AppRule? Owner(NocaWindow window, EndpointPolicy policy)
     {

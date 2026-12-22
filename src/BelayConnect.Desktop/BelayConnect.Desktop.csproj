@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>BelayConnect</AssemblyName>
+    <StartupObject>BelayConnect.Desktop.Program</StartupObject>
     <RootNamespace>BelayConnect.Desktop</RootNamespace>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
