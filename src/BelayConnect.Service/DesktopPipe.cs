@@ -108,6 +108,7 @@ internal sealed class DesktopPipe(string executable, string? publisher) : IDeskt
             case IpcNames.Checked: _agent.CheckedByPerson(); return null;
             case IpcNames.Stop: await _agent.StopHereAsync(); return null;
             case IpcNames.TurnOn: await _agent.TurnOnAsync(ct); return null;
+            case IpcNames.Block: _agent.BlockHere(Read<BlockList>(body).Blocks); return null;
             case IpcNames.InstallUpdate:
                 await _updater.InstallAsync(_agent.Update ?? throw new ProtocolException("no_update"), _agent.UpdateStarted, ct);
                 return null;

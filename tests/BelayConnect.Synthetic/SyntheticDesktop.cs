@@ -40,6 +40,8 @@ public sealed class SyntheticEhr : ISyntheticProgram
     /// <summary>Rows of results after everything else, so a window passes what the controller shows at once.</summary>
     public int Rows { get; set; }
     public bool Truncated { get; set; }
+    /// <summary>A section with a button and a row of a table, all of it somebody's pay.</summary>
+    public bool Payroll { get; set; }
     /// <summary>The program takes the action and shows nothing of it.</summary>
     public bool Swallows { get; set; }
     /// <summary>The controller's answer is lost after the action took effect.</summary>
@@ -70,6 +72,14 @@ public sealed class SyntheticEhr : ISyntheticProgram
         nodes[8]!["value"] = new JsonObject { ["status"] = "redacted" };
         foreach (var (id, name, _) in Buttons) nodes.Add(Node(id, "n0", "button", name, null, 1, "press"));
         for (var row = 0; row < Rows; row++) nodes.Add(Node($"r{row}", "n0", "listitem", $"Result {row} {row / 10.0:F1} mmol/L", null, 1));
+        if (Payroll)
+        {
+            nodes.Add(Node("p0", "n0", "group", "Payroll", null, 1));
+            nodes.Add(Node("p1", "p0", "button", "Open run", null, 2, "press"));
+            nodes.Add(Node("p2", "n0", "row", "", null, 1));
+            nodes.Add(Node("p3", "p2", "cell", "Payroll", null, 2));
+            nodes.Add(Node("p4", "p2", "cell", "9,120.00", null, 2));
+        }
         if (Duplicate) nodes.Add(Node("n9", "n0", "edit", "Note", "", 1, "set_text"));
         return nodes;
     }

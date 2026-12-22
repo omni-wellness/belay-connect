@@ -9,6 +9,7 @@
       <StackPanel x:Name="ConsentPanel" Visibility="Collapsed">
         <TextBlock FontWeight="SemiBold" Text="What Belay can do here" />
         <TextBlock Margin="0,6,0,0" Text="• Read and use only the programs your clinic chooses, while you are signed in." />
+        <TextBlock Margin="0,4,0,0" Text="• Leave alone whatever you block. Only you can change your list." />
         <TextBlock Margin="0,4,0,0" Text="• Check it has the right patient before it changes anything." />
         <TextBlock Margin="0,4,0,0" Text="• Make changes on its own only as far as the person who asked it allows. It never signs or prescribes." />
         <TextBlock Margin="0,4,0,0" Text="• Let your clinic's staff watch or use those programs from Belay, if your clinic turns that on. You'll see who." />
@@ -44,7 +45,8 @@
           </StackPanel>
         </Border>
         <TextBlock FontWeight="SemiBold" Text="Programs Belay may use" />
-        <TextBlock x:Name="Apps" Foreground="{StaticResource Quiet}" Margin="0,4,0,18" />
+        <TextBlock x:Name="Apps" Foreground="{StaticResource Quiet}" Margin="0,4,0,0" />
+        <TextBlock Margin="0,8,0,18"><Hyperlink Click="Block"><Run x:Name="BlockLink" Text="Block something from Belay" /></Hyperlink></TextBlock>
         <WrapPanel>
           <Button x:Name="ResumeButton" Style="{StaticResource Primary}" Content="Let Belay continue" Click="Resume" />
           <Button x:Name="CheckedButton" Style="{StaticResource Primary}" Content="I've checked it" Click="Checked" />

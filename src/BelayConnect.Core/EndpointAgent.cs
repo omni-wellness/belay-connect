@@ -41,6 +41,7 @@ public sealed class EndpointAgent(
     private const string EnrollmentKey = "enrollment";
     private const string StoppedKey = "stopped-here";
     private const string ConsentKey = "consent";
+    private const string BlocksKey = "blocked-here";
     public const int ConsentVersion = 1;
 
     private readonly SemaphoreSlim _life = new(1, 1);
@@ -52,6 +53,7 @@ public sealed class EndpointAgent(
     private CommandProcessor? _processor;
     private CancellationTokenSource? _enrolling;
     private volatile EndpointPolicy? _policy;
+    private volatile IReadOnlyList<Block> _blocks = [];
     private volatile bool _up;
     private volatile bool _locked;
     private volatile string _state = AgentStates.NotEnrolled;
@@ -72,10 +74,11 @@ public sealed class EndpointAgent(
         var policy = _policy;
         return new AgentStatus(
             _state, _up && tunnel.Connected, _enrollment?.OrganizationName, store.Read(ConsentKey) is not null, lease?.Purpose,
-            lease is null ? [] : [.. lease.Scopes.Order()], policy is null ? [] : [.. policy.Apps.Select(app => app.DisplayName)],
+            lease is null ? [] : [.. lease.Scopes.Order()], policy is null ? [] : [.. policy.Apps.Where(app => !Blocks.HasProgram(Blocks.With(policy, _blocks)!, app.ExecutableName)).Select(app => app.DisplayName)],
             Leases.Hold switch { HoldReason.HumanTakeover => "you_took_over", HoldReason.PausedHere => "paused",
                 HoldReason.UsedFromBelay => "used_from_belay", _ => "" },
-            Leases.CheckNeeded, _view, _problem, _update?.Version, Leases.PersonName);
+            Leases.CheckNeeded, _view, _problem, _update?.Version, Leases.PersonName,
+            [.. (policy?.Apps ?? []).Select(app => new ProgramName(app.DisplayName, app.ExecutableName))], _blocks, policy?.Blocked ?? []);
     }
 
     /// <summary>What the desktop app needs to run the controller, and whether it may run at all right now.</summary>
@@ -88,6 +91,16 @@ public sealed class EndpointAgent(
         await _life.WaitAsync(ct);
         try
         {
+            try
+            {
+                if (store.Read(BlocksKey) is { } blocks) _blocks = Wire.Decode<BlockList>(blocks).Blocks;
+            }
+            catch (ProtocolException)
+            {
+                // What must be left alone is not known, so nothing is used.
+                _state = AgentStates.Broken;
+                return;
+            }
             if (store.Read(EnrollmentKey) is not { } enrollment || store.Read(SecretsKey) is not { } secrets) return;
             _secrets = Wire.Decode<DeviceSecrets>(secrets);
             _pending = store.Read(PendingKey) is { } pending ? Wire.Decode<DeviceSecrets>(pending) : null;
@@ -119,7 +132,7 @@ public sealed class EndpointAgent(
         _processor?.Dispose();
         _processor = new CommandProcessor(
             new EndpointIdentity(enrollment.EndpointId, enrollment.OrganizationId), clock, Leases, _receipts, store, desktop,
-            () => Keys("command"), () => Keys("approval"), () => _policy, () => _secrets!.Signing());
+            () => Keys("command"), () => Keys("approval"), () => Blocks.With(_policy, _blocks), () => _secrets!.Signing());
     }
 
     private Dictionary<string, byte[]> Keys(string use) =>
@@ -445,6 +458,19 @@ public sealed class EndpointAgent(
     {
         desktop.Suspend("paused_here");
         if (Leases.PutOnHold(HoldReason.PausedHere)) Record("held", "paused_here");
+    }
+
+    /// <summary>
+    /// The person's own list of what Belay must leave alone here. It only ever takes away from what the clinic allows, nobody in
+    /// Belay can lift it, and a task that was running waits until they let it go on.
+    /// </summary>
+    public void BlockHere(IReadOnlyList<Block> blocks)
+    {
+        var list = Blocks.Checked(blocks);
+        Pause();
+        store.Write(BlocksKey, Wire.Encode(new BlockList(list)));
+        _blocks = list;
+        Record("blocks_changed", "by_person");
     }
 
     public void Resume()

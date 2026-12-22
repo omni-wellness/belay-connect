@@ -71,13 +71,20 @@ public sealed class DesktopExecutor(
 
     private async Task<DesktopOutcome> WindowsAsync(DesktopRequest request, CancellationToken ct)
     {
-        var views = new List<WindowView>();
+        var (views, hidden) = (new List<WindowView>(), false);
         foreach (var window in await screen.WindowsAsync(ct))
         {
             if (Owner(window, request.Policy) is not { } rule) continue;
+            if (Blocked(rule, window, request.Policy))
+            {
+                hidden = true;
+                continue;
+            }
             // A title often names the open patient, so it is a value and leaves only where values may.
             views.Add(new WindowView(window.RootId, rule.AppId, request.Policy.Egress.Values ? Cut(window.Title, 200) : "", window.Active));
         }
+        // Otherwise Belay would ask the person to open what they have blocked.
+        if (views.Count == 0 && hidden) throw new ProtocolException("blocked");
         return new DesktopOutcome(Outcomes.Ok, "ok", Windows: views);
     }
 
@@ -94,7 +101,7 @@ public sealed class DesktopExecutor(
             if (snapshot.Truncated) throw new ProtocolException("window_too_large");
             matched = CheckPatient(rule, terms.Patient, request.PatientRef, snapshot.Nodes);
         }
-        var (views, cut) = ScreenView.Of(snapshot.Nodes, request.Policy.Egress, terms.MaxNodes, terms.Find);
+        var (views, cut) = ScreenView.Of(Blocks.Without(request.Policy, snapshot.Nodes), request.Policy.Egress, terms.MaxNodes, terms.Find);
         return new DesktopOutcome(Outcomes.Ok, "ok", Nodes: views, Truncated: snapshot.Truncated || cut, IdentifiersMatched: matched);
     }
 
@@ -109,6 +116,8 @@ public sealed class DesktopExecutor(
         if (!rule.Actions.Contains(act.Action)) throw new ProtocolException("action_not_allowed");
         if (Sensitivity.IsSignIn(act.Control.Name) || (act.Control.Within is { } within && Sensitivity.IsSignIn(within)))
             throw new ProtocolException("sign_in_is_yours");
+        if (Blocks.HasWords(request.Policy, act.Control.Name, act.Control.Within, act.Readback.Control.Name, act.Readback.Control.Within))
+            throw new ProtocolException("blocked");
         if (rule.Denied.Any(denied => Sensitivity.Same(denied, act.Control))) throw new ProtocolException("control_denied");
         var judgement = Sensitivity.Judge(rule, act);
         if (judgement == Judgement.PersonOnly) throw new ProtocolException("person_only");
@@ -151,10 +160,11 @@ public sealed class DesktopExecutor(
             return (null, matched, DesktopOutcome.Refused(found.Count == 0 ? "control_missing" : "control_ambiguous") with
             {
                 IdentifiersMatched = matched,
-                Nodes = request.MayShow ? ScreenView.Like(window.Nodes, act.Control, request.Policy.Egress) : null,
+                Nodes = request.MayShow ? ScreenView.Like(Blocks.Without(request.Policy, window.Nodes), act.Control, request.Policy.Egress) : null,
             });
         }
         var target = found[0];
+        if (Blocks.In(request.Policy, window.Nodes).Contains(target.Ref)) throw new ProtocolException("blocked");
         if (target.Protected) throw new ProtocolException("sign_in_is_yours");
         if (!target.Enabled) throw new ProtocolException("control_disabled");
         if (!target.Actions.Contains(act.Action)) throw new ProtocolException("action_unavailable");
@@ -204,7 +214,7 @@ public sealed class DesktopExecutor(
                 // A person's own typing could have made it true.
                 if (presence.TakeoverCount != takeovers) return DesktopOutcome.Uncertain("human_takeover");
                 return new DesktopOutcome(Outcomes.Verified, "ok", Nodes: request.MayShow
-                    ? ScreenView.New(before, after.Nodes, request.Policy.Egress) : null);
+                    ? ScreenView.New(Blocks.Without(request.Policy, before), Blocks.Without(request.Policy, after.Nodes), request.Policy.Egress) : null);
             }
         }
         catch (ProtocolException e)
@@ -224,8 +234,13 @@ public sealed class DesktopExecutor(
         var window = all.SingleOrDefault(item => item.RootId == windowId)
             ?? throw new ProtocolException("window_gone");
         var rule = Owner(window, policy);
-        return rule is not null && rule.AppId == appId ? (rule, window, all.Count(item => Alike(item, window)) == 1) : throw new ProtocolException("app_not_allowed");
+        if (rule is null || rule.AppId != appId) throw new ProtocolException("app_not_allowed");
+        if (Blocked(rule, window, policy)) throw new ProtocolException("blocked");
+        return (rule, window, all.Count(item => Alike(item, window)) == 1);
     }
+
+    private static bool Blocked(AppRule rule, NocaWindow window, EndpointPolicy policy) =>
+        Blocks.HasProgram(policy, rule.ExecutableName) || Blocks.HasWords(policy, window.Title);
 
     private static bool Alike(NocaWindow one, NocaWindow other) =>
         one.ProcessId == other.ProcessId && one.Title == other.Title && one.Bounds == other.Bounds;

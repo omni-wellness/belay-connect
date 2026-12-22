@@ -148,9 +148,12 @@ public sealed record AppRule(
 /// <summary>What may leave this computer when Belay reads a window.</summary>
 public sealed record EgressRule(bool Values, int MaxNodes, int MaxTextLength, IReadOnlyList<string> WithheldNames);
 
+/// <summary>Something Belay must leave alone. <c>Kind</c>: <c>program</c>, by its file name, or <c>words</c>, wherever a name holds them.</summary>
+public sealed record Block(string Kind, string Text);
+
 public sealed record EndpointPolicy(
     long Version, IReadOnlyList<AppRule> Apps, EgressRule Egress, bool AskBeforeEachTask, int MaxLeaseSeconds,
-    string Live = Live.Off);
+    string Live = Live.Off, IReadOnlyList<Block>? Blocked = null);
 
 public sealed record SyncRequest(
     int V, string EndpointId, string Nonce, long IssuedAt, string AppVersion, string State, long PolicyVersion,

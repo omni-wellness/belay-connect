@@ -37,6 +37,10 @@ while (await Console.In.ReadLineAsync() is { } line)
             case "touch": person.Touch(); agent.TakenOver(); answer = agent.Status(); break;
             case "resume": agent.Resume(); answer = agent.Status(); break;
             case "checked": agent.CheckedByPerson(); answer = agent.Status(); break;
+            case "block":
+                agent.BlockHere(ask.GetProperty("words").GetString() is { } words ? [new Block(Blocks.Words, words)] : []);
+                answer = agent.Status();
+                break;
             case "swallow": ehr.Swallows = ask.GetProperty("on").GetBoolean(); answer = agent.Status(); break;
             case "patient": ehr.Mrn = ask.GetProperty("mrn").GetString()!; answer = agent.Status(); break;
             case "tamper":

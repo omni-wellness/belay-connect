@@ -23,6 +23,8 @@ public static partial class TopWindows
     [LibraryImport("user32.dll")] private static partial int GetWindowRect(nint window, out Box box);
     [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint window, out int process);
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
+    [LibraryImport("user32.dll")] private static partial nint GetAncestor(nint window, uint which);
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW", StringMarshalling = StringMarshalling.Utf16)] private static partial int GetWindowText(nint window, [Out] char[] text, int most);
     [LibraryImport("dwmapi.dll")] private static partial int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
     [LibraryImport("kernel32.dll")] private static partial int GetProcessTimes(Microsoft.Win32.SafeHandles.SafeProcessHandle process, out long created, out long exited, out long kernel, out long user);
 
@@ -30,6 +32,15 @@ public static partial class TopWindows
     [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, byte[] events, int size);
 
     public static nint Foreground() => GetForegroundWindow();
+
+    /// <summary>The title of the window that something is in.</summary>
+    public static string Title(nint inside)
+    {
+        const uint root = 2;
+        var text = new char[512];
+        var length = GetWindowText(GetAncestor(inside, root) is var window and not 0 ? window : inside, text, text.Length);
+        return new string(text, 0, Math.Max(0, length));
+    }
 
     /// <summary>
     /// Brings a window to the front. Windows lets only the program that had the last input do so, and an empty mouse event,

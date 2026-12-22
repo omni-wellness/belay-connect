@@ -63,6 +63,7 @@ public partial class MainWindow : Window
             Qr.Source = image;
         }
 
+        BlockLink.Text = status.BlockedHere is { Count: > 0 } mine ? $"You block {mine.Count} {(mine.Count == 1 ? "thing" : "things")} from Belay" : "Block something from Belay";
         var held = status.Hold.Length > 0;
         TaskBox.Visibility = When(status.Task is not null || status.CheckNeeded);
         TaskTitle.Text = status.CheckNeeded ? "Please check the last step" : status.Task ?? "";
@@ -117,6 +118,7 @@ public partial class MainWindow : Window
             : "That didn't work. Try again.";
     }
 
+    private void Block(object sender, RoutedEventArgs e) => new BlocksWindow(_controller) { Owner = this }.ShowDialog();
     private void Agree(object sender, RoutedEventArgs e) => Ask(IpcNames.Consent, new Answer(true));
     private void Pair(object sender, RoutedEventArgs e) => Ask(IpcNames.Enroll, new EnrollRequest(Environment.MachineName));
     private void Resume(object sender, RoutedEventArgs e) => Ask(IpcNames.Resume);

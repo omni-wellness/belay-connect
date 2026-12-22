@@ -55,6 +55,7 @@ SAY = {
     "patient_needed": "This program shows patient records, and no patient is chosen for this request.",
     "patient_identifiers_too_few": "Belay has no birth date or record number for this patient to check the chart by, so nothing was done.",
     "app_not_allowed": "The clinic does not allow that program.",
+    "blocked": "The clinic or the person at that computer has blocked this from Belay, so it was not read or used. Do not look for another way to it.",
 }
 
 

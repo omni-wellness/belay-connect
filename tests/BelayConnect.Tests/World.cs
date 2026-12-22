@@ -96,7 +96,9 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
                 ["name"] = new("text", "Name", "Patient"),
             },
             ["set_text", "press", "focus"], [], [])],
-        new EgressRule(Values, 500, 500, ["MRN"]), AskFirst, 600, LiveView);
+        new EgressRule(Values, 500, 500, ["MRN"]), AskFirst, 600, LiveView, ClinicBlocks);
+
+    public IReadOnlyList<Block> ClinicBlocks { get; set; } = [];
 
     public string LiveView { get; set; } = Live.Control;
 

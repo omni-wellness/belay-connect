@@ -58,18 +58,22 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         [FieldOffset(12)] public uint KeyFlags;
     }
 
+    /// <summary>The program's windows, back in the order they are in, without any whose title somebody has blocked.</summary>
+    private static List<TopWindow> Of(int process, long started, EndpointPolicy policy) =>
+        TopWindows.All().FindAll(window => window.ProcessId == process && window.Started == started && !Blocks.HasWords(policy, TopWindows.Title(window.Handle)));
+
     private bool Allowed(int process, EndpointPolicy policy) =>
         processes.Identify(process) is { PublisherThumbprint: { } publisher, Elevated: false } identity
-        && !Sensitivity.NeverControlled(identity.ExecutableName)
+        && !Sensitivity.NeverControlled(identity.ExecutableName) && !Blocks.HasProgram(policy, identity.ExecutableName)
         && policy.Apps.Any(app => string.Equals(app.ExecutableName, identity.ExecutableName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(app.PublisherThumbprint, publisher, StringComparison.OrdinalIgnoreCase));
 
     public FrameView Picture(EndpointPolicy policy)
     {
-        var all = TopWindows.All();
-        var front = all.Find(window => Allowed(window.ProcessId, policy)) ?? throw new ProtocolException("window_gone");
+        var front = TopWindows.All().Find(window => Allowed(window.ProcessId, policy) && !Blocks.HasWords(policy, TopWindows.Title(window.Handle))) ?? throw new ProtocolException("window_gone");
         // The program's dialogs, menus and lists are windows of their own: all of them, at their places, back to front.
-        var windows = all.FindAll(window => window.ProcessId == front.ProcessId && window.Started == front.Started);
+        var windows = Of(front.ProcessId, front.Started, policy);
+        if (windows.Count == 0) throw new ProtocolException("window_gone");
         var (left, top) = (windows.Min(item => item.Left), windows.Min(item => item.Top));
         var (width, height) = (windows.Max(item => item.Right) - left, windows.Max(item => item.Bottom) - top);
         if (width is < 1 or > 16000 || height is < 1 or > 16000) throw new ProtocolException("window_too_large");
@@ -129,18 +133,18 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         Shot shot;
         lock (_gate) shot = _shots.Find(item => item.Id == input.Frame) ?? throw new ProtocolException("picture_old");
         // What the person saw must be about what is there: an old picture or a moved window is asked for again.
-        var now = TopWindows.All().FindAll(window => window.ProcessId == shot.ProcessId && window.Started == shot.Started);
+        var now = Of(shot.ProcessId, shot.Started, policy);
         if (Environment.TickCount64 - shot.At > 5_000 || now.Count == 0 || now.Min(item => item.Left) != shot.Left || now.Min(item => item.Top) != shot.Top)
             throw new ProtocolException("picture_old");
         if (!Allowed(shot.ProcessId, policy)) throw new ProtocolException("app_not_allowed");
         var events = input.Type switch
         {
-            "click" => Click(At(input, shot), 0x0002, 0x0004, 1),
-            "double" => Click(At(input, shot), 0x0002, 0x0004, 2),
-            "right" => Click(At(input, shot), 0x0008, 0x0010, 1),
-            "scroll" => [Move(At(input, shot)), new Event { MouseFlags = 0x0800, Data = Math.Clamp(input.Amount, -10, 10) * 120 }],
-            "text" => Typed(input.Text, shot),
-            "key" => Pressed(input.Key, shot),
+            "click" => Click(At(input, shot, policy), 0x0002, 0x0004, 1),
+            "double" => Click(At(input, shot, policy), 0x0002, 0x0004, 2),
+            "right" => Click(At(input, shot, policy), 0x0008, 0x0010, 1),
+            "scroll" => [Move(At(input, shot, policy)), new Event { MouseFlags = 0x0800, Data = Math.Clamp(input.Amount, -10, 10) * 120 }],
+            "text" => Typed(input.Text, shot, policy),
+            "key" => Pressed(input.Key, shot, policy),
             _ => throw new ProtocolException("malformed"),
         };
         uint sent = 0;
@@ -148,12 +152,14 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         if (sent != events.Length) throw new ProtocolException("input_blocked");
     }
 
-    private static Spot At(InputTerms input, Shot shot)
+    private static Spot At(InputTerms input, Shot shot, EndpointPolicy policy)
     {
         if (input.X is not (>= 0 and <= 1) || input.Y is not (>= 0 and <= 1)) throw new ProtocolException("malformed");
         var spot = new Spot { X = shot.Left + (int)(input.X * (shot.Width - 1)), Y = shot.Top + (int)(input.Y * (shot.Height - 1)) };
         // Whatever is really in front at that place gets the click, so it must be the program itself.
-        if (GetWindowThreadProcessId(WindowFromPoint(spot), out var process) == 0 || process != shot.ProcessId) throw new ProtocolException("covered");
+        var hit = WindowFromPoint(spot);
+        if (GetWindowThreadProcessId(hit, out var process) == 0 || process != shot.ProcessId || Blocks.HasWords(policy, TopWindows.Title(hit)))
+            throw new ProtocolException("covered");
         return spot;
     }
 
@@ -170,10 +176,10 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
     private static Event[] Click(Spot spot, uint down, uint up, int times) =>
         [Move(spot), .. Enumerable.Range(0, times).SelectMany(_ => new[] { new Event { MouseFlags = down }, new Event { MouseFlags = up } })];
 
-    private static Event[] Typed(string? text, Shot shot)
+    private static Event[] Typed(string? text, Shot shot, EndpointPolicy policy)
     {
         if (text is null or { Length: 0 or > 500 } || text.Any(character => char.IsControl(character))) throw new ProtocolException("malformed");
-        KeyboardIsIn(shot);
+        KeyboardIsIn(shot, policy);
         const uint unicode = 0x0004, up = 0x0002;
         return [.. text.SelectMany(character => new[]
         {
@@ -181,18 +187,20 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         })];
     }
 
-    private static Event[] Pressed(string? key, Shot shot)
+    private static Event[] Pressed(string? key, Shot shot, EndpointPolicy policy)
     {
         // Named keys only: no Windows key, no Alt and no Ctrl, which lead out of the program.
         if (key is null || !Keys.TryGetValue(key, out var code)) throw new ProtocolException("key_not_allowed");
-        KeyboardIsIn(shot);
+        KeyboardIsIn(shot, policy);
         return [new Event { Type = 1, Key = code }, new Event { Type = 1, Key = code, KeyFlags = 0x0002 }];
     }
 
     /// <summary>The keyboard goes where Windows says it does; that has to be the program, and not a sign-in field.</summary>
-    private static void KeyboardIsIn(Shot shot)
+    private static void KeyboardIsIn(Shot shot, EndpointPolicy policy)
     {
-        if (GetWindowThreadProcessId(TopWindows.Foreground(), out var process) == 0 || process != shot.ProcessId) throw new ProtocolException("click_first");
+        var front = TopWindows.Foreground();
+        if (GetWindowThreadProcessId(front, out var process) == 0 || process != shot.ProcessId || Blocks.HasWords(policy, TopWindows.Title(front)))
+            throw new ProtocolException("click_first");
         try
         {
             var focused = WindowsScreen.Automation().GetFocusedElement();

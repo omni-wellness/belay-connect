@@ -332,6 +332,50 @@ public sealed class Flows
     }
 
     [Fact]
+    public async Task What_the_clinic_or_the_person_here_blocks_is_neither_shown_nor_used()
+    {
+        var world = await StartAsync(world => world.Ehr.Payroll = true);
+        var read = new DesktopCommand(Kinds.Window, Observe: new ObserveTerms("records", "root-ehr"));
+        var windows = new DesktopCommand(Kinds.Windows);
+        async Task<string> Shown(long seq) => Encoding.UTF8.GetString(Wire.Encode(await world.SendAsync(world.Command(seq, read))));
+        Assert.Contains("9,120.00", await Shown(2), StringComparison.Ordinal);
+
+        // By its words, wherever they are: the section and all in it, and the whole of the row they stand in.
+        world.Agent.BlockHere([new Block("words", "payroll")]);
+        Assert.Equal("refused:paused_here", await world.CodeAsync(world.Command(3, read)));
+        world.Agent.Resume();
+        var text = await Shown(4);
+        Assert.All(new[] { "Payroll", "Open run", "9,120.00" }, word => Assert.DoesNotContain(word, text, StringComparison.Ordinal));
+        Assert.Contains("Sign note", text, StringComparison.Ordinal);
+        Assert.Equal("refused:blocked", await world.ActAsync(5, World.Press("Open run", "Opened")));
+        Assert.Equal("refused:blocked", await world.ActAsync(6, World.Press("Payroll", "Opened")));
+        Assert.Equal("verified:ok", await world.ActAsync(7, World.Write()));
+
+        // The clinic's own list, on top. Neither side's lifts the other's, and the person's stays through a restart.
+        world.ClinicBlocks = [new Block("words", "Submit claim")];
+        await world.RestartAsync();
+        Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-2")));
+        Assert.Equal("refused:blocked", await world.ActAsync(2, World.Press("Submit claim", "Submitted"), lease: "lease-2"));
+        Assert.Equal("refused:blocked", await world.ActAsync(3, World.Press("Open run", "Opened"), lease: "lease-2"));
+
+        // A window by its title, and a program by its file, are not there at all.
+        foreach (var block in new[] { new Block("words", "synthetic records"), new Block("program", "syntheticrecords.EXE") })
+        {
+            world.Agent.BlockHere([block]);
+            world.Agent.Resume();
+            var seq = block.Kind == "words" ? 4 : 6;
+            Assert.Equal("refused:blocked", await world.CodeAsync(world.Command(seq, windows, "lease-2")));
+            Assert.Equal("refused:blocked", await world.CodeAsync(world.Command(seq + 1, read, "lease-2")));
+        }
+        Assert.Equal(1, world.Ehr.Acts);
+        // The record says that the list changed and never what is on it.
+        await world.Agent.SyncAsync(default);
+        Assert.Contains(world.Kept, item => item is { Event: "blocks_changed", Code: "by_person" });
+        Assert.DoesNotContain("ayroll", Encoding.UTF8.GetString(Wire.Encode(world.Kept)), StringComparison.Ordinal);
+        await world.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Revoking_ends_access_and_forgets_the_keys_and_a_denied_computer_never_had_any()
     {
         var world = await StartAsync();

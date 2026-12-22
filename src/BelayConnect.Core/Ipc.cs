@@ -148,7 +148,7 @@ public static class IpcNames
     public const string Execute = "execute";
     public const string Suspend = "suspend";
     public const string AskToStart = "ask_to_start";
-    // Desktop to service. None of them can start, widen or approve work.
+    // Desktop to service. None of them can start or approve work, or widen what the clinic allows.
     public const string Status = "status";
     public const string Enroll = "enroll";
     public const string Consent = "consent";
@@ -159,10 +159,13 @@ public static class IpcNames
     public const string Stop = "stop";
     public const string TurnOn = "turn_on";
     public const string InstallUpdate = "install_update";
+    public const string Block = "block";
 }
 
 public sealed record DesktopConfiguration(string Address, int Port, bool MayRun);
 public sealed record SuspendNotice(string Reason);
+public sealed record BlockList(IReadOnlyList<Block> Blocks);
+public sealed record ProgramName(string DisplayName, string ExecutableName);
 public sealed record StartQuestion(string Purpose);
 public sealed record Answer(bool Yes);
 public sealed record EnrollRequest(string MachineLabel);
@@ -177,4 +180,4 @@ public sealed record EnrollmentView(string UserCode, string VerificationCode, st
 public sealed record AgentStatus(
     string State, bool Connected, string? OrganizationName, bool ConsentGiven, string? Task, IReadOnlyList<string> Permissions,
     IReadOnlyList<string> Apps, string Hold, bool CheckNeeded, EnrollmentView? Enrollment, string? EnrollmentProblem, string? Update,
-    string? Person = null);
+    string? Person = null, IReadOnlyList<ProgramName>? Programs = null, IReadOnlyList<Block>? BlockedHere = null, IReadOnlyList<Block>? BlockedByClinic = null);
