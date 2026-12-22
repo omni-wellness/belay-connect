@@ -37,8 +37,9 @@ and .NET 10. The program wrote down what it was really made to do. Three rounds,
 
 NOCA's four: an invalid weight saved three times, and a typed note lost once. Own's six are sliders in Windows Forms, which offer no
 way to be set; they are refused and nothing is changed. **An independent reading of the code then found ten faults in the own
-hands, all since changed. That table is from before those changes and has not been run again.** After them, 84 agent runs
-(Haiku 5.5, about $0.0003 a task) used the four programs through it; the last 36 all did what was asked.
+hands, all since changed. That table is from before those changes and has not been run again.** After them, 96 agent runs
+(Haiku 5.5, about $0.0003 a task) used the four programs through it: 91 did what was asked, and all of the last 36, which were
+of the three tasks that had failed before.
 
 The made-up program looks like a record program, so under Cal's testing rule of 22 December 2026 it is not to be run again.
 `tests/BelayConnect.SideBySide` and `tests/BelayConnect.Practice` stay as the record of what was measured until Cal decides.
