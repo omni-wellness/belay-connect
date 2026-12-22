@@ -10,10 +10,10 @@ using BelayConnect.Synthetic;
 // Reads one JSON object per line and answers with one: {"do": "enroll" | "status" | "sync" | "touch" | "resume" | "chart" | ...}.
 var options = JsonDocument.Parse(args[0]).RootElement;
 string Text(string name) => options.GetProperty(name).GetString()!;
-var ehr = new SyntheticEhr { PatientName = Text("name"), Mrn = Text("mrn"), Dob = Text("dob") };
+var form = new PlainForm { PersonName = Text("name"), Dob = Text("dob") };
 var person = new SyntheticPerson();
-await using var noca = SyntheticNoca.Start(ehr);
-await using var desktop = new DesktopLink(noca, person, new SyntheticLiveView(ehr));
+await using var noca = SyntheticNoca.Start(form);
+await using var desktop = new DesktopLink(noca, person, new SyntheticLiveView(form));
 var store = new MemoryStore();
 var receipts = Path.Combine(Path.GetTempPath(), $"belay-connect-{Guid.NewGuid():N}.jsonl");
 EndpointAgent? agent = null;
@@ -41,8 +41,8 @@ while (await Console.In.ReadLineAsync() is { } line)
                 agent.BlockHere(ask.GetProperty("words").GetString() is { } words ? [new Block(Blocks.Words, words)] : []);
                 answer = agent.Status();
                 break;
-            case "swallow": ehr.Swallows = ask.GetProperty("on").GetBoolean(); answer = agent.Status(); break;
-            case "patient": ehr.Mrn = ask.GetProperty("mrn").GetString()!; answer = agent.Status(); break;
+            case "swallow": form.Swallows = ask.GetProperty("on").GetBoolean(); answer = agent.Status(); break;
+            case "person": form.PersonName = ask.GetProperty("name").GetString()!; answer = agent.Status(); break;
             case "tamper":
                 // Rewrites the computer's own record, as somebody with its files could.
                 agent.Receipts!.Kept(long.MaxValue);
@@ -51,7 +51,7 @@ while (await Console.In.ReadLineAsync() is { } line)
                 agent.Receipts.Append("after", "ok", 0);
                 answer = agent.Status();
                 break;
-            case "chart": answer = new { note = ehr.Note, status = ehr.Status, acts = ehr.Acts }; break;
+            case "form": answer = new { note = form.Note, status = form.Status, acts = form.Acts }; break;
             case "quit": File.Delete(receipts); return 0;
             default: answer = agent.Status(); break;
         }

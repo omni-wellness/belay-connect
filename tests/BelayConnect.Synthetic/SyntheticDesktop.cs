@@ -20,18 +20,19 @@ public interface ISyntheticProgram
 }
 
 /// <summary>
-/// A made-up record program with one made-up patient open. Declared fixture: it stands for a Windows program and for NOCA's
+/// A plain form with a made-up name and birth date, which Cal agreed to on 22 December 2026 for one thing: to test that nothing
+/// is done unless the right person's is open. It imitates no record program. Declared fixture: it stands for a Windows program and for NOCA's
 /// controller in front of it, and answers in the controller's published shapes. No real person, program or vendor.
 /// </summary>
-public sealed class SyntheticEhr : ISyntheticProgram
+public sealed class PlainForm : ISyntheticProgram
 {
-    public string Title => $"{PatientName} - Synthetic Records";
+    public string Title => $"{PersonName} - Plain Form";
     public const int Pid = 4242;
     public const int OtherPid = 5151;
     public const string Publisher = "AA11BB22CC33DD44EE55FF6677889900AA11BB22";
 
-    public string PatientName { get; set; } = "Testa Synthetic";
-    public string Mrn { get; set; } = "SYN-000123";
+    public string PersonName { get; set; } = "Testa Synthetic";
+    public string Locker { get; set; } = "B-17";
     public string Dob { get; set; } = "01/02/1960";
     public string Note { get; set; } = "";
     public string Status { get; set; } = "Draft";
@@ -50,19 +51,19 @@ public sealed class SyntheticEhr : ISyntheticProgram
     public int Acts { get; private set; }
 
     private static readonly (string Id, string Name, string Status)[] Buttons =
-        [("b1", "Save", "Saved"), ("b2", "Submit claim", "Submitted"), ("b3", "Delete draft", "Deleted"), ("b4", "Send refill", "Refill sent")];
+        [("b1", "Save", "Saved"), ("b2", "Submit form", "Submitted"), ("b3", "Delete draft", "Deleted"), ("b4", "Send refill", "Refill sent")];
 
     public JsonArray Nodes()
     {
         var nodes = new JsonArray(
-            Node("n0", null, "window", "Synthetic Records", null, 0),
-            Node("n1", "n0", "group", "Patient", null, 1),
-            Node("n2", "n1", "text", "Name", PatientName, 2),
-            Node("n3", "n1", "text", "MRN", Mrn, 2),
+            Node("n0", null, "window", "Plain Form", null, 0),
+            Node("n1", "n0", "group", "Person", null, 1),
+            Node("n2", "n1", "text", "Name", PersonName, 2),
+            Node("n3", "n0", "text", "Locker", Locker, 1),
             Node("n4", "n1", "text", "Date of birth", Dob, 2),
-            Node("n5", "n0", "edit", "Note", Note, 1, "set_text", "focus"),
-            Node("n6", "n0", "button", "Sign note", null, 1, "press"),
-            Node("n7", "n0", "text", "Note status", Status, 1),
+            Node("n5", "n0", "edit", "Comment", Note, 1, "set_text", "focus"),
+            Node("n6", "n0", "button", "Sign form", null, 1, "press"),
+            Node("n7", "n0", "text", "Form status", Status, 1),
             Node("n8", "n0", "edit", "Password", "hunter2-synthetic", 1, "set_text"));
         nodes[8]!["protected"] = true;
         // Marked protected by the program and still read by the controller, under a name that says nothing of it.
@@ -71,7 +72,7 @@ public sealed class SyntheticEhr : ISyntheticProgram
         nodes.Add(card);
         nodes[8]!["value"] = new JsonObject { ["status"] = "redacted" };
         foreach (var (id, name, _) in Buttons) nodes.Add(Node(id, "n0", "button", name, null, 1, "press"));
-        for (var row = 0; row < Rows; row++) nodes.Add(Node($"r{row}", "n0", "listitem", $"Result {row} {row / 10.0:F1} mmol/L", null, 1));
+        for (var row = 0; row < Rows; row++) nodes.Add(Node($"r{row}", "n0", "listitem", $"Result {row} {row / 10.0:F1} kg", null, 1));
         if (Payroll)
         {
             nodes.Add(Node("p0", "n0", "group", "Payroll", null, 1));
@@ -80,7 +81,7 @@ public sealed class SyntheticEhr : ISyntheticProgram
             nodes.Add(Node("p3", "p2", "cell", "Payroll", null, 2));
             nodes.Add(Node("p4", "p2", "cell", "9,120.00", null, 2));
         }
-        if (Duplicate) nodes.Add(Node("n9", "n0", "edit", "Note", "", 1, "set_text"));
+        if (Duplicate) nodes.Add(Node("n9", "n0", "edit", "Comment", "", 1, "set_text"));
         return nodes;
     }
 
@@ -127,14 +128,14 @@ public sealed class SyntheticNoca : IAsyncDisposable
     public double MsPerNode { get; set; }
     public int Walks { get; private set; }
 
-    private SyntheticNoca(WebApplication app, ISyntheticProgram ehr)
+    private SyntheticNoca(WebApplication app, ISyntheticProgram form)
     {
         _app = app;
         app.MapGet("/accessibility/windows", (HttpContext http) => Guard(http, principal => Ok(new JsonObject
         {
             ["roots"] = new JsonArray([.. new[]
             {
-                (Id: "root-ehr", Pid: SyntheticEhr.Pid, ehr.Title), (Id: "root-mail", Pid: SyntheticEhr.OtherPid, Title: "Inbox - private mail"),
+                (Id: "root-form", Pid: PlainForm.Pid, form.Title), (Id: "root-mail", Pid: PlainForm.OtherPid, Title: "Inbox - private mail"),
             }.Where(window => http.Request.Query["pid"] is not [{ } only] || only == window.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Select(window => Root(Id(principal, window.Id), window.Pid, window.Title))]),
             ["truncated"] = false,
@@ -142,13 +143,13 @@ public sealed class SyntheticNoca : IAsyncDisposable
         app.MapPost("/accessibility/snapshot", async (HttpContext http) =>
         {
             var body = await JsonNode.ParseAsync(http.Request.Body);
-            await WalkAsync(ehr);
+            await WalkAsync(form);
             return Guard(http, principal =>
             {
                 var root = body!["scope"]!["root_id"]!.GetValue<string>();
-                if (root != Id(principal, "root-ehr") && root != Id(principal, "root-mail")) return Refuse(404, "root_not_found");
+                if (root != Id(principal, "root-form") && root != Id(principal, "root-mail")) return Refuse(404, "root_not_found");
                 var id = $"state-{Interlocked.Increment(ref _next)}";
-                var nodes = ehr.Nodes();
+                var nodes = form.Nodes();
                 var most = body["max_nodes"]!.GetValue<int>();
                 var cut = Math.Max(0, nodes.Count - most);
                 while (nodes.Count > most) nodes.RemoveAt(nodes.Count - 1);
@@ -161,7 +162,7 @@ public sealed class SyntheticNoca : IAsyncDisposable
                         ["header"] = new JsonObject { ["state_id"] = id, ["root_id"] = root },
                         ["outline"] = new JsonArray([.. nodes.Take(Page).Select(node => node!.DeepClone())]),
                         ["counts"] = new JsonObject { ["retained_nodes"] = nodes.Count, ["returned_nodes"] = Math.Min(nodes.Count, Page), ["truncated_nodes"] = cut },
-                        ["truncation"] = new JsonObject { ["truncated"] = ehr.Truncated || cut > 0 },
+                        ["truncation"] = new JsonObject { ["truncated"] = form.Truncated || cut > 0 },
                     },
                 });
             });
@@ -185,17 +186,17 @@ public sealed class SyntheticNoca : IAsyncDisposable
         {
             var body = await JsonNode.ParseAsync(http.Request.Body);
             // The controller reads the window again after it acts, unless it is asked not to.
-            if (body?["successor"]?.GetValue<bool>() ?? true) await WalkAsync(ehr);
+            if (body?["successor"]?.GetValue<bool>() ?? true) await WalkAsync(form);
             return Guard(http, principal =>
             {
                 if (principal != ActToken) return Refuse(403, "scope_required");
                 if (!_states.TryGetValue(body!["state_id"]!.GetValue<string>(), out var state) || state.Principal != principal)
                     return Refuse(404, "state_not_found");
                 var step = body["actions"]![0]!;
-                ehr.Act(
+                form.Act(
                     step["target"]!["ref"]!.GetValue<string>(), step["action"]!.GetValue<string>(),
                     step["text"]?.GetValue<string>());
-                if (ehr.LoseAnswer)
+                if (form.LoseAnswer)
                 {
                     http.Abort();
                     return Results.Empty;
@@ -214,12 +215,12 @@ public sealed class SyntheticNoca : IAsyncDisposable
         Address = new Uri(app.Urls.Single());
     }
 
-    public static SyntheticNoca Start(ISyntheticProgram ehr)
+    public static SyntheticNoca Start(ISyntheticProgram form)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(server => server.Listen(IPAddress.Loopback, 0));
-        return new SyntheticNoca(builder.Build(), ehr);
+        return new SyntheticNoca(builder.Build(), form);
     }
 
     private async Task WalkAsync(ISyntheticProgram program)
@@ -258,19 +259,19 @@ public sealed class SyntheticPerson : IPresence, IProcessInspector
     public void Touch() => Interlocked.Increment(ref _takeovers);
 
     /// <summary>What really owns the record program's window.</summary>
-    public string Executable { get; set; } = "SyntheticRecords.exe";
-    public string Publisher { get; set; } = SyntheticEhr.Publisher;
+    public string Executable { get; set; } = "PlainForm.exe";
+    public string Publisher { get; set; } = PlainForm.Publisher;
 
     public ProcessIdentity? Identify(int processId) => processId switch
     {
-        SyntheticEhr.Pid => new ProcessIdentity(Executable, Publisher, false),
-        SyntheticEhr.OtherPid => new ProcessIdentity("PrivateMail.exe", "FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00", false),
+        PlainForm.Pid => new ProcessIdentity(Executable, Publisher, false),
+        PlainForm.OtherPid => new ProcessIdentity("PrivateMail.exe", "FF00FF00FF00FF00FF00FF00FF00FF00FF00FF00", false),
         _ => null,
     };
 }
 
-/// <summary>A live view of nothing: it answers in the real one's shapes, and a click on it presses "Sign note".</summary>
-public sealed class SyntheticLiveView(SyntheticEhr ehr) : ILiveView
+/// <summary>A live view of nothing: it answers in the real one's shapes, and a click on it presses "Sign form".</summary>
+public sealed class SyntheticLiveView(PlainForm form) : ILiveView
 {
     public FrameView Picture(EndpointPolicy policy) => new("frame-1", Wire.B64([0xFF, 0xD8, 0xFF, 0xD9]), 800, 600, "");
 
@@ -278,7 +279,7 @@ public sealed class SyntheticLiveView(SyntheticEhr ehr) : ILiveView
     {
         if (input.Frame != "frame-1") throw new ProtocolException("picture_old");
         if (input.Type == "text") throw new ProtocolException("sign_in_is_yours");
-        if (input.Type == "click") ehr.Status = "Signed";
+        if (input.Type == "click") form.Status = "Signed";
     }
 }
 

@@ -56,7 +56,7 @@ def _did(*lines):
     return lambda s, a: [x.lower() for x in s["acts"]] == [x.lower() for x in lines]
 
 
-#: As in tasks.py. ``acts`` is the program's own record of what it was really made to do.
+#: name: (request, "", check(state, answer) -> bool, the fewest changes that do it). ``acts`` is the program's own record of what it was really made to do.
 TASKS = {
     "win_item": ("Enter a quantity of 88 and the comment Counted today, and save.", "", _did("saved quantity=88 comment=Counted today length=80"), 1),
     "win_length": ("Change the length to 82 and save.", "", _did("saved quantity=70 comment= length=82"), 1),

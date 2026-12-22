@@ -9,8 +9,8 @@
 | Who can reach whom | `gateway/test-tunnel.sh`: real WireGuard, containers | 11 pass |
 | Our NOCA fork against NVIDIA's 0.0.1 on Windows 11 | both controllers in turn, same window, 6 calls each, twice | One program's windows 0.92 s to 0.04 s; a 73-node window 1.7 s to 0.64 s; the same windows and the same 73 nodes |
 | Our NOCA fork's own tests | NVIDIA's suite in its Windows build job | Passed; the archive is attested to its commit, and another commit is refused |
-| NOCA's real controller on Linux | `tests/agent/real/run.sh` | 12 of 12 changes verified |
-| How well a model uses it | `tests/agent`, before the autonomy modes were added: 12 tasks, Haiku 5.5 and Sonnet 5.5, 5 runs each | 60/60 each; one of two held-out tasks failed all 10 |
+| NOCA's real controller on Linux | a made-up record program, since removed | 12 of 12 changes verified |
+| How well a model uses it | a made-up record program, since removed, before the autonomy modes were added: 12 tasks, Haiku 5.5 and Sonnet 5.5, 5 runs each | 60/60 each; one of two held-out tasks failed all 10 |
 | Reproducible staging | `build/reproduce.sh`, same computer, two directories | Identical |
 
 ## On Windows

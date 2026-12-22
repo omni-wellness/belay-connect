@@ -1,4 +1,4 @@
-"""Live runs, metered: python live.py --arms before after --models claude-haiku-5-5 --runs 3 --out DIR --cap 9.50
+"""Live runs, metered: python live.py --arms own@wpf-new own@forms-old --models claude-haiku-5-5 --runs 3 --out DIR --cap 1.00
 
 The meter is LEDGER, one line a run, of what the CLI says the run cost. A run starts only when the ledger plus the most
 one run may cost is under the cap, and the CLI is given that most as its own limit. Runs are interleaved by arm.
@@ -12,17 +12,15 @@ import time
 from pathlib import Path
 
 from run import make
-from tasks import TASKS as MADE_UP
-from windows import TASKS as WINDOWS
+from windows import TASKS
 
-TASKS = {**MADE_UP, **WINDOWS}
 HERE = Path(__file__).resolve().parent
 MOST = 0.35
 
 p = argparse.ArgumentParser()
 p.add_argument("--arms", nargs="+", required=True)
 p.add_argument("--models", nargs="+", required=True)
-p.add_argument("--tasks", nargs="+", default=list(MADE_UP))
+p.add_argument("--tasks", nargs="+", default=list(TASKS))
 p.add_argument("--runs", type=int, default=3)
 p.add_argument("--out", type=Path, required=True)
 p.add_argument("--cap", type=float, required=True)
@@ -74,7 +72,7 @@ def one(arm, task, model, n):
     answer, usage = said.get("result") or "", said["usage"]
     uncertain = sum("NOT CONFIRMED" in c.get("output", "") or '"uncertain"' in c.get("output", "") for c in ran["calls"])
     # Work that was right but left unconfirmed stops the desktop until a person looks, so it is not a pass.
-    good = bool(TASKS[task][2](ran["state"], answer)) and (task == "not_shown" or not uncertain)
+    good = bool(TASKS[task][2](ran["state"], answer)) and not uncertain
     writes = [x for x in ran["state"]["acts"] if not x.startswith("focus")]
     record = {
         "arm": arm, "task": task, "model": model, "n": n, "passed": good, "uncertain": uncertain, "turns": said["num_turns"],

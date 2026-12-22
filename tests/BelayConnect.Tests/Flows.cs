@@ -25,13 +25,13 @@ public sealed class Flows
         var world = await StartAsync();
         var windows = await world.SendAsync(world.Command(2, new DesktopCommand(Kinds.Windows)));
         // The mail window is open beside it and is not there.
-        Assert.Equal(["root-ehr"], windows.Windows!.Select(window => window.WindowId));
+        Assert.Equal(["root-form"], windows.Windows!.Select(window => window.WindowId));
 
         Assert.Equal("verified:ok", await world.ActAsync(3, World.Write()));
-        Assert.Equal("Seen today", world.Ehr.Note);
+        Assert.Equal("First entry", world.Form.Note);
         // Writing the same again would prove nothing, so it is not done.
         Assert.Equal("refused:already_so", await world.ActAsync(4, World.Write()));
-        Assert.Equal(1, world.Ehr.Acts);
+        Assert.Equal(1, world.Form.Acts);
 
         await world.Agent.SyncAsync(default);
         var file = await File.ReadAllTextAsync(world.Receipts);
@@ -50,23 +50,23 @@ public sealed class Flows
         var seq = 10L;
         async Task Refused(string code, ActTerms act) => Assert.Equal("refused:" + code, await world.ActAsync(seq++, act));
 
-        await Refused("patient_mismatch", World.Write(patient: World.Patient with { Identifiers = [new("mrn", "SYN-000124"), new("dob", "1960-01-02")] }));
-        await Refused("patient_identifiers_too_few", World.Write(patient: World.Patient with { Identifiers = [new("mrn", "SYN-000123"), new("mrn", "SYN-000123")] }));
+        await Refused("patient_mismatch", World.Write(patient: World.Patient with { Identifiers = [new("name", "Testa Synthetics"), new("dob", "1960-01-02")] }));
+        await Refused("patient_identifiers_too_few", World.Write(patient: World.Patient with { Identifiers = [new("name", "Testa Synthetic"), new("name", "Testa Synthetic")] }));
         await Refused("patient_not_leased", World.Write(patient: World.Patient with { PatientRef = "patient-2" }));
         await Refused("patient_required", World.Write() with { Patient = null });
         await Refused("sign_in_is_yours", World.Write() with { Control = new ControlLocator("edit", "Password") });
         await Refused("app_not_allowed", World.Write() with { WindowId = "root-mail" });
         await Refused("control_missing", World.Write() with { Control = new ControlLocator("edit", "Notes") });
-        world.Ehr.Duplicate = true;
+        world.Form.Duplicate = true;
         await Refused("control_ambiguous", World.Write());
-        world.Ehr.Duplicate = false;
-        world.Ehr.Truncated = true;
+        world.Form.Duplicate = false;
+        world.Form.Truncated = true;
         await Refused("window_too_large", World.Write());
-        Assert.Equal(0, world.Ehr.Acts);
+        Assert.Equal(0, world.Form.Acts);
         Assert.False(world.Agent.Leases.Uncertain);
 
         // A step that follows at once spends one reading less, and still sees that the chart or a person has changed.
-        (world.Ehr.Truncated, var walks) = (false, new List<int>());
+        (world.Form.Truncated, var walks) = (false, new List<int>());
         async Task<string> Counted(string text)
         {
             var from = world.Noca.Walks;
@@ -74,60 +74,58 @@ public sealed class Flows
             walks.Add(world.Noca.Walks - from);
             return code;
         }
-        Assert.Equal(["verified:ok", "verified:ok"], [await Counted("Seen today"), await Counted("Seen today. Sleep improved.")]);
+        Assert.Equal(["verified:ok", "verified:ok"], [await Counted("First entry"), await Counted("First entry. And more.")]);
         Assert.Equal(1, walks[0] - walks[1]);
-        world.Ehr.Mrn = "SYN-000999";
+        world.Form.PersonName = "Rosa Synthetic";
         Assert.Equal("refused:patient_mismatch", await Counted("Again"));
-        Assert.Equal("Seen today. Sleep improved.", world.Ehr.Note);
+        Assert.Equal("First entry. And more.", world.Form.Note);
         await world.DisposeAsync();
     }
 
     [Fact]
     public async Task The_chart_is_checked_by_the_clinics_own_list_in_its_order()
     {
-        var everything = new PatientCheck("patient-1", [new("mrn", "SYN-000123"), new("dob", "1960-01-02"),
+        var everything = new PatientCheck("patient-1", [new("name", "Testa Synthetic"), new("dob", "1960-01-02"),
             new("first_name", "Testa"), new("last_name", "Synthetic")]);
-        IdentityCheck dob = new("dob", "dob", World.Dob), mrn = new("mrn", "mrn", World.Mrn);
+        IdentityCheck dob = new("dob", "dob", World.Dob), name = new("name", "name", World.Named);
         // The first initial against the name on the screen, and only once the birth date is right.
         IdentityCheck initial = new("initial", "first_name", World.Named, "initial", "matched", "dob");
-        // The record number where it is shown; otherwise the birth date.
-        IdentityCheck otherwise = new("else", "dob", World.Dob, "whole", "not_shown", "mrn");
+        // The name where it is shown; otherwise the birth date.
+        IdentityCheck otherwise = new("else", "dob", World.Dob, "whole", "not_shown", "name");
         const string ok = "verified:ok", wrong = "refused:patient_mismatch", invalid = "refused:patient_checks_invalid";
-        var cases = new (IdentityCheck[] Checks, Action<SyntheticEhr> Screen, string Code)[]
+        var cases = new (IdentityCheck[] Checks, Action<PlainForm> Screen, string Code)[]
         {
             ([dob], _ => { }, ok),
-            ([dob], ehr => ehr.Dob = "02/01/1960", wrong),
-            ([dob, initial], ehr => ehr.PatientName = "T. Synthetic", ok),
-            ([dob, initial], ehr => ehr.PatientName = "Rosa Synthetic", wrong),
-            ([dob, initial], ehr => ehr.Dob = "02/01/1960", wrong),
-            ([mrn, otherwise], ehr => ehr.Dob = "somewhere else", ok),
-            ([mrn, otherwise], ehr => ehr.Mrn = "", ok),
-            ([mrn, otherwise], ehr => (ehr.Mrn, ehr.Dob) = ("", "02/01/1960"), wrong),
+            ([dob], form => form.Dob = "02/01/1960", wrong),
+            ([dob, initial], form => form.PersonName = "T. Synthetic", ok),
+            ([dob, initial], form => form.PersonName = "Rosa Synthetic", wrong),
+            ([dob, initial], form => form.Dob = "02/01/1960", wrong),
+            ([name, otherwise], form => form.Dob = "somewhere else", ok),
+            ([name, otherwise], form => form.PersonName = "", ok),
+            ([name, otherwise], form => (form.PersonName, form.Dob) = ("", "02/01/1960"), wrong),
             // Shown and wrong is never made good by something else.
-            ([mrn, otherwise], ehr => ehr.Mrn = "SYN-000999", wrong),
-            ([mrn], ehr => ehr.Mrn = "", wrong),
-            ([mrn with { Match = "last4" }], ehr => ehr.Mrn = "****0123", ok),
-            ([mrn with { Match = "last4" }], ehr => ehr.Mrn = "****0124", wrong),
+            ([name, otherwise], form => form.PersonName = "Rosa Synthetic", wrong),
+            ([name], form => form.PersonName = "", wrong),
             ([new("name", "last_name", World.Named, "contains")], _ => { }, ok),
-            ([new("name", "last_name", World.Named, "contains")], ehr => ehr.PatientName = "Testa Synthetics", wrong),
-            ([dob with { Match = "contains" }], ehr => ehr.Dob = "Born 1/2/1960 (66 years)", ok),
-            ([dob with { Match = "contains" }], ehr => ehr.Dob = "Born 1/12/1960 (66 years)", wrong),
+            ([new("name", "last_name", World.Named, "contains")], form => form.PersonName = "Testa Synthetics", wrong),
+            ([dob with { Match = "contains" }], form => form.Dob = "Born 1/2/1960 (66 years)", ok),
+            ([dob with { Match = "contains" }], form => form.Dob = "Born 1/12/1960 (66 years)", wrong),
             // A list that cannot mean anything allows nothing.
             ([], _ => { }, "refused:patient_identifiers_too_few"),
             ([initial, dob], _ => { }, invalid),
             ([dob, dob], _ => { }, invalid),
             ([dob with { Match = "initial" }], _ => { }, invalid),
             ([dob with { Match = "sounds_like" }], _ => { }, invalid),
-            ([new("x", "phone", World.Mrn)], _ => { }, "refused:patient_identifiers_too_few"),
+            ([new("x", "phone", World.Named)], _ => { }, "refused:patient_identifiers_too_few"),
         };
         var world = await StartAsync();
         var seq = 10L;
         foreach (var (checks, screen, code) in cases)
         {
-            (world.Ehr.PatientName, world.Ehr.Mrn, world.Ehr.Dob, world.Checks) = ("Testa Synthetic", "SYN-000123", "01/02/1960", checks);
-            screen(world.Ehr);
+            (world.Form.PersonName, world.Form.Dob, world.Checks) = ("Testa Synthetic", "01/02/1960", checks);
+            screen(world.Form);
             await world.Agent.SyncAsync(default);
-            var said = await world.ActAsync(seq, World.Write($"Note {seq}", everything));
+            var said = await world.ActAsync(seq, World.Write($"Comment {seq}", everything));
             Assert.True(said == code, $"case {seq - 10}: {said}, not {code}");
             seq++;
         }
@@ -138,24 +136,24 @@ public sealed class Flows
     public async Task A_long_window_is_judged_whole_and_read_only_as_far_as_asked_and_for_this_patient()
     {
         // Regression, NOCA 0.0.1 measured 2026-12-21: its outline ends at 200 nodes without saying so.
-        var world = await StartAsync(set => set.Ehr.Rows = 450);
-        DesktopCommand Read(string? find) => new(Kinds.Window, Observe: new ObserveTerms("records", "root-ehr", 500, find, World.Patient));
+        var world = await StartAsync(set => set.Form.Rows = 450);
+        DesktopCommand Read(string? find) => new(Kinds.Window, Observe: new ObserveTerms("form", "root-form", 500, find, World.Patient));
         var found = (await world.SendAsync(world.Command(2, Read("Result 449")))).Nodes!;
-        Assert.Equal("Result 449 44.9 mmol/L", found[^1].Name);
-        Assert.DoesNotContain(found, node => node.Name == "Result 7 0.7 mmol/L");
+        Assert.Equal("Result 449 44.9 kg", found[^1].Name);
+        Assert.DoesNotContain(found, node => node.Name == "Result 7 0.7 kg");
 
-        world.Ehr.Duplicate = true;
+        world.Form.Duplicate = true;
         var twice = await world.SendAsync(world.Command(3, new DesktopCommand(Kinds.Act, Act: World.Write())));
         Assert.Equal("control_ambiguous", twice.Code);
-        Assert.Equal(2, twice.Nodes!.Count(node => node.Name == "Note"));
-        world.Ehr.Duplicate = false;
+        Assert.Equal(2, twice.Nodes!.Count(node => node.Name == "Comment"));
+        world.Form.Duplicate = false;
 
         var wrote = await world.SendAsync(world.Command(4, new DesktopCommand(Kinds.Act, Act: World.Write())));
         Assert.Equal("verified", wrote.Outcome);
         // Only what is new: the note, inside its window.
-        Assert.Equal(["Synthetic Records", "Note"], wrote.Nodes!.Select(node => node.Name));
+        Assert.Equal(["Plain Form", "Comment"], wrote.Nodes!.Select(node => node.Name));
 
-        world.Ehr.Mrn = "SYN-000999";
+        world.Form.PersonName = "Rosa Synthetic";
         var other = await world.SendAsync(world.Command(5, Read(null)));
         Assert.Equal(("patient_mismatch", null), (other.Code, other.Nodes));
         await world.DisposeAsync();
@@ -175,7 +173,7 @@ public sealed class Flows
         await Forbidden(two, changed with { Payload = Wire.B64([.. Wire.UnB64(changed.Payload)[..^1], (byte)' ']) });
         // A signature Belay made for something else is not a command.
         await Forbidden(two, two.Belay.Sign(Domains.Approval, Wire.Decode<CommandBody>(Wire.UnB64(changed.Payload))));
-        Assert.Equal(0, one.Ehr.Acts + two.Ehr.Acts);
+        Assert.Equal(0, one.Form.Acts + two.Form.Acts);
         await one.DisposeAsync();
         await two.DisposeAsync();
 
@@ -191,7 +189,7 @@ public sealed class Flows
         Assert.Equal("ok:ok", await world.CodeAsync(acquire));
         var write = world.Command(5, new DesktopCommand(Kinds.Act, Act: World.Write()));
         Assert.Equal("verified:ok", await world.CodeAsync(write));
-        world.Ehr.Note = "";
+        world.Form.Note = "";
         Assert.Equal("refused:replayed", await world.CodeAsync(write));
         Assert.Equal("refused:replayed", await world.ActAsync(4, World.Write()));
         Assert.Equal("refused:expired", await world.CodeAsync(world.Command(6, World.Acquire, issued: World.Now - 60_000)));
@@ -202,7 +200,7 @@ public sealed class Flows
         // The service restarts and has forgotten the lease; the recorded acquire must not bring it back.
         await world.RestartAsync();
         Assert.Equal("refused:replayed", await world.CodeAsync(acquire));
-        Assert.Equal(1, world.Ehr.Acts);
+        Assert.Equal(1, world.Form.Acts);
         await world.DisposeAsync();
     }
 
@@ -215,12 +213,12 @@ public sealed class Flows
         Assert.Equal("refused:approval_mismatch", await world.ActAsync(3, sign, world.Approval(World.Write(), "a1")));
         Assert.Equal("refused:wrong_endpoint", await world.ActAsync(4, sign, world.Approval(sign, "a1", endpoint: "ep_other")));
         Assert.Equal("refused:approval_expired", await world.ActAsync(5, sign, world.Approval(sign, "a1", life: -1)));
-        Assert.Equal("Draft", world.Ehr.Status);
+        Assert.Equal("Draft", world.Form.Status);
         var approval = world.Approval(sign, "a1");
         Assert.Equal("verified:ok", await world.ActAsync(6, sign, approval));
-        world.Ehr.Status = "Draft";
+        world.Form.Status = "Draft";
         Assert.Equal("refused:approval_used", await world.ActAsync(7, sign, approval));
-        Assert.Equal(1, world.Ehr.Acts);
+        Assert.Equal(1, world.Form.Acts);
         await world.DisposeAsync();
     }
 
@@ -229,12 +227,12 @@ public sealed class Flows
     {
         var world = await StartAsync();
         AgentStatus? during = null;
-        world.Ehr.BeforeAct = () => during = world.Agent.Status();
+        world.Form.BeforeAct = () => during = world.Agent.Status();
         Assert.Equal("verified:ok", await world.ActAsync(2, World.Write()));
         // The mark is kept from before the step, for a computer that stops in the middle, but there is nothing to check yet.
         Assert.False(during!.CheckNeeded);
         Assert.True(world.Agent.Leases.Uncertain is false && world.Store.Read("uncertain") is null);
-        world.Ehr.Swallows = true;
+        world.Form.Swallows = true;
         await world.ActAsync(3, World.Write("again"));
         Assert.True(world.Agent.Status().CheckNeeded);
         await world.DisposeAsync();
@@ -243,23 +241,23 @@ public sealed class Flows
     [Theory]
     // Belay's autonomy modes (autonomy_mode.py): Manual, Auto no submit, Auto no Rx.
     [InlineData("Save", "Saved", "approval_required", "ok", "ok")]
-    [InlineData("Submit claim", "Submitted", "approval_required", "person_only", "ok")]
+    [InlineData("Submit form", "Submitted", "approval_required", "person_only", "ok")]
     [InlineData("Delete draft", "Deleted", "approval_required", "approval_required", "approval_required")]
     [InlineData("Send refill", "Refill sent", "person_only", "person_only", "person_only")]
-    [InlineData("Sign note", "Signed", "person_only", "person_only", "person_only")]
+    [InlineData("Sign form", "Signed", "person_only", "person_only", "person_only")]
     public async Task Each_mode_leaves_a_person_what_Belay_leaves_them_elsewhere(string button, string becomes, params string[] codes)
     {
         var world = await StartAsync();
         var seq = 2L;
         foreach (var (mode, code) in new[] { Modes.Manual, Modes.AutoNoSubmit, Modes.AutoNoRx }.Zip(codes))
         {
-            world.Ehr.Status = "Draft";
+            world.Form.Status = "Draft";
             Assert.Equal(code == "ok" ? "verified:ok" : "refused:" + code, await world.ActAsync(seq++, World.Press(button, becomes, mode)));
-            Assert.Equal(code == "ok" ? becomes : "Draft", world.Ehr.Status);
+            Assert.Equal(code == "ok" ? becomes : "Draft", world.Form.Status);
         }
         // No approval makes a person's own step Belay's, and a mode nobody knows is Manual.
         var act = World.Press(button, becomes, "auto_everything");
-        world.Ehr.Status = "Draft";
+        world.Form.Status = "Draft";
         Assert.Equal(codes[2] == "person_only" ? "refused:person_only" : "refused:approval_required", await world.ActAsync(seq++, act));
         Assert.Equal(codes[2] == "person_only" ? "refused:person_only" : "verified:ok", await world.ActAsync(seq, act, world.Approval(act, "a1")));
         await world.DisposeAsync();
@@ -289,7 +287,7 @@ public sealed class Flows
         Assert.Equal("not_in_control", (await Send(Kinds.PersonInput, world.As("user:13"), click)).Code);
         Assert.Equal("sign_in_is_yours", (await Send(Kinds.PersonInput, dana, new InputTerms("text", "frame-1", Text: "secret"))).Code);
         Assert.Equal("ok", (await Send(Kinds.PersonInput, dana, click)).Code);
-        Assert.Equal((true, 0), (world.Ehr.Signed, world.Ehr.Acts));
+        Assert.Equal((true, 0), (world.Form.Signed, world.Form.Acts));
         Assert.Equal("ok", (await Send(Kinds.PersonEnd, dana)).Code);
         Assert.Equal("verified:ok", await world.ActAsync(seq++, World.Write()));
 
@@ -340,7 +338,7 @@ public sealed class Flows
         Assert.False(world.Tunnel.Connected);
         await world.Agent.TurnOnAsync(default);
         Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-2")));
-        Assert.Equal("Seen today", world.Ehr.Note);
+        Assert.Equal("First entry", world.Form.Note);
         await world.DisposeAsync();
     }
 
@@ -354,20 +352,20 @@ public sealed class Flows
         var world = await StartAsync();
         switch (fault)
         {
-            case "answer_lost": world.Ehr.LoseAnswer = true; break;
-            case "nothing_shown": world.Ehr.Swallows = true; break;
-            case "typed_over": world.Ehr.BeforeAct = world.Person.Touch; break;
-            case "patient_changed": world.Ehr.BeforeAct = () => world.Ehr.Mrn = "SYN-000999"; break;
+            case "answer_lost": world.Form.LoseAnswer = true; break;
+            case "nothing_shown": world.Form.Swallows = true; break;
+            case "typed_over": world.Form.BeforeAct = world.Person.Touch; break;
+            case "patient_changed": world.Form.BeforeAct = () => world.Form.PersonName = "Rosa Synthetic"; break;
         }
         Assert.StartsWith("uncertain:", await world.ActAsync(2, World.Write()), StringComparison.Ordinal);
-        (world.Ehr.LoseAnswer, world.Ehr.Swallows, world.Ehr.BeforeAct, world.Ehr.Mrn, world.Ehr.Note) = (false, false, null, "SYN-000123", "");
+        (world.Form.LoseAnswer, world.Form.Swallows, world.Form.BeforeAct, world.Form.PersonName, world.Form.Note) = (false, false, null, "Testa Synthetic", "");
         Assert.Equal("refused:check_needed", await world.ActAsync(3, World.Write()));
         await world.RestartAsync();
         Assert.Equal("refused:check_needed", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-2")));
         world.Agent.CheckedByPerson();
         Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-3")));
         Assert.Equal("verified:ok", await world.ActAsync(2, World.Write(), lease: "lease-3"));
-        Assert.Equal(2, world.Ehr.Acts);
+        Assert.Equal(2, world.Form.Acts);
         await world.DisposeAsync();
     }
 
@@ -375,10 +373,10 @@ public sealed class Flows
     public async Task Only_what_the_clinic_allows_leaves_the_computer()
     {
         var open = await StartAsync();
-        var read = new DesktopCommand(Kinds.Window, Observe: new ObserveTerms("records", "root-ehr"));
+        var read = new DesktopCommand(Kinds.Window, Observe: new ObserveTerms("form", "root-form"));
         var nodes = (await open.SendAsync(open.Command(2, read))).Nodes!;
         Assert.Contains(nodes, node => node.Value == "Testa Synthetic");
-        Assert.All(nodes.Where(node => node.Name is "MRN" or "Password" or "Card on file"), node => Assert.True(node is { Withheld: true, Value: null }));
+        Assert.All(nodes.Where(node => node.Name is "Locker" or "Password" or "Card on file"), node => Assert.True(node is { Withheld: true, Value: null }));
         Assert.Equal(3, nodes.Count(node => node.Withheld));
         // The same window, now owned by a program that only took the allowed one's name.
         open.Person.Publisher = "00FF00FF00FF00FF00FF00FF00FF00FF00FF00FF";
@@ -395,15 +393,15 @@ public sealed class Flows
         var answer = await closed.SendAsync(closed.Command(2, read));
         var text = Encoding.UTF8.GetString(Wire.Encode(answer));
         Assert.All(World.Private, value => Assert.DoesNotContain(value, text, StringComparison.Ordinal));
-        Assert.Contains(answer.Nodes!, node => node.Name == "Sign note");
+        Assert.Contains(answer.Nodes!, node => node.Name == "Sign form");
         await closed.DisposeAsync();
     }
 
     [Fact]
     public async Task What_the_clinic_or_the_person_here_blocks_is_neither_shown_nor_used()
     {
-        var world = await StartAsync(world => world.Ehr.Payroll = true);
-        var read = new DesktopCommand(Kinds.Window, Observe: new ObserveTerms("records", "root-ehr"));
+        var world = await StartAsync(world => world.Form.Payroll = true);
+        var read = new DesktopCommand(Kinds.Window, Observe: new ObserveTerms("form", "root-form"));
         var windows = new DesktopCommand(Kinds.Windows);
         async Task<string> Shown(long seq) => Encoding.UTF8.GetString(Wire.Encode(await world.SendAsync(world.Command(seq, read))));
         Assert.Contains("9,120.00", await Shown(2), StringComparison.Ordinal);
@@ -414,20 +412,20 @@ public sealed class Flows
         world.Agent.Resume();
         var text = await Shown(4);
         Assert.All(new[] { "Payroll", "Open run", "9,120.00" }, word => Assert.DoesNotContain(word, text, StringComparison.Ordinal));
-        Assert.Contains("Sign note", text, StringComparison.Ordinal);
+        Assert.Contains("Sign form", text, StringComparison.Ordinal);
         Assert.Equal("refused:blocked", await world.ActAsync(5, World.Press("Open run", "Opened")));
         Assert.Equal("refused:blocked", await world.ActAsync(6, World.Press("Payroll", "Opened")));
         Assert.Equal("verified:ok", await world.ActAsync(7, World.Write()));
 
         // The clinic's own list, on top. Neither side's lifts the other's, and the person's stays through a restart.
-        world.ClinicBlocks = [new Block("words", "Submit claim")];
+        world.ClinicBlocks = [new Block("words", "Submit form")];
         await world.RestartAsync();
         Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-2")));
-        Assert.Equal("refused:blocked", await world.ActAsync(2, World.Press("Submit claim", "Submitted"), lease: "lease-2"));
+        Assert.Equal("refused:blocked", await world.ActAsync(2, World.Press("Submit form", "Submitted"), lease: "lease-2"));
         Assert.Equal("refused:blocked", await world.ActAsync(3, World.Press("Open run", "Opened"), lease: "lease-2"));
 
         // A window by its title, and a program by its file, are not there at all.
-        foreach (var block in new[] { new Block("words", "synthetic records"), new Block("program", "syntheticrecords.EXE") })
+        foreach (var block in new[] { new Block("words", "plain form"), new Block("program", "plainform.EXE") })
         {
             world.Agent.BlockHere([block]);
             world.Agent.Resume();
@@ -435,7 +433,7 @@ public sealed class Flows
             Assert.Equal("refused:blocked", await world.CodeAsync(world.Command(seq, windows, "lease-2")));
             Assert.Equal("refused:blocked", await world.CodeAsync(world.Command(seq + 1, read, "lease-2")));
         }
-        Assert.Equal(1, world.Ehr.Acts);
+        Assert.Equal(1, world.Form.Acts);
         // The record says that the list changed and never what is on it.
         await world.Agent.SyncAsync(default);
         Assert.Contains(world.Kept, item => item is { Event: "blocks_changed", Code: "by_person" });

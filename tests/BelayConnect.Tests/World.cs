@@ -18,11 +18,11 @@ namespace BelayConnect.Tests;
 public sealed class World : HttpMessageHandler, IAsyncLifetime
 {
     public const string Organization = "7";
-    public static readonly string[] Private = ["Testa Synthetic", "SYN-000123", "01/02/1960", "1960-01-02", "Seen today", "hunter2", "4000-synthetic"];
+    public static readonly string[] Private = ["Testa Synthetic", "B-17", "01/02/1960", "1960-01-02", "First entry", "hunter2", "4000-synthetic"];
 
     public SigningKey Belay { get; } = new(Enumerable.Repeat((byte)7, 32).ToArray());
     public MemoryStore Store { get; init; } = new();
-    public SyntheticEhr Ehr { get; } = new();
+    public PlainForm Form { get; } = new();
     public SyntheticPerson Person { get; } = new();
     public SyntheticTunnel Tunnel { get; } = new();
     public SyntheticNoca Noca { get; private set; } = null!;
@@ -39,7 +39,7 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
     public int SyncsLost { get; set; }
     public bool AskFirst { get; set; }
     public bool Values { get; set; } = true;
-    public string AllowedExecutable { get; set; } = "SyntheticRecords.exe";
+    public string AllowedExecutable { get; set; } = "PlainForm.exe";
     public string Decision { get; set; } = "approve";
     public SignedEnvelope? Update { get; set; }
     public List<ReceiptBody> Kept { get; } = [];
@@ -52,8 +52,8 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        Noca = SyntheticNoca.Start(Ehr);
-        Desktop = new DesktopLink(Noca, Person, new SyntheticLiveView(Ehr));
+        Noca = SyntheticNoca.Start(Form);
+        Desktop = new DesktopLink(Noca, Person, new SyntheticLiveView(Form));
         Agent = NewAgent();
         await Agent.ConsentAsync(true, default);
         await Agent.EnrollAsync("Front desk", default);
@@ -89,15 +89,15 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
     public EndpointPolicy Policy() => new(
         1,
         [new AppRule(
-            "records", "Synthetic Records", AllowedExecutable, SyntheticEhr.Publisher, true,
+            "form", "Plain Form", AllowedExecutable, PlainForm.Publisher, true,
             Checks,
             ["set_text", "press", "focus"], [], [])],
-        new EgressRule(Values, 500, 500, ["MRN"]), AskFirst, 600, LiveView, ClinicBlocks);
+        new EgressRule(Values, 500, 500, ["Locker"]), AskFirst, 600, LiveView, ClinicBlocks);
 
     public IReadOnlyList<Block> ClinicBlocks { get; set; } = [];
 
-    public static readonly ControlLocator Mrn = new("text", "MRN", "Patient"), Dob = new("text", "Date of birth", "Patient"), Named = new("text", "Name", "Patient");
-    public IReadOnlyList<IdentityCheck> Checks { get; set; } = [new("a", "mrn", Mrn), new("b", "dob", Dob)];
+    public static readonly ControlLocator Dob = new("text", "Date of birth", "Person"), Named = new("text", "Name", "Person");
+    public IReadOnlyList<IdentityCheck> Checks { get; set; } = [new("a", "name", Named), new("b", "dob", Dob)];
 
     public string LiveView { get; set; } = Live.Control;
 
@@ -172,17 +172,17 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
     // ---------------------------------------------------------------------------------------- commands
 
     public static readonly DesktopCommand Acquire = new(Kinds.LeaseAcquire, Lease: new LeaseTerms(
-        "Write today's note", "run-1", [Scopes.Observe, Scopes.Act], 300, "patient-1"));
+        "Fill in the form", "run-1", [Scopes.Observe, Scopes.Act], 300, "patient-1"));
 
-    public static readonly PatientCheck Patient = new("patient-1", [new("mrn", "SYN-000123"), new("dob", "1960-01-02")]);
+    public static readonly PatientCheck Patient = new("patient-1", [new("name", "Testa Synthetic"), new("dob", "1960-01-02")]);
 
-    public static ActTerms Write(string text = "Seen today", PatientCheck? patient = null) => new(
-        "records", "root-ehr", new ControlLocator("edit", "Note"), "set_text",
-        new Readback(new ControlLocator("edit", "Note"), "value_equals", text), text, patient ?? Patient, Modes.AutoNoRx);
+    public static ActTerms Write(string text = "First entry", PatientCheck? patient = null) => new(
+        "form", "root-form", new ControlLocator("edit", "Comment"), "set_text",
+        new Readback(new ControlLocator("edit", "Comment"), "value_equals", text), text, patient ?? Patient, Modes.AutoNoRx);
 
     public static ActTerms Press(string button, string becomes, string mode = Modes.AutoNoRx) => new(
-        "records", "root-ehr", new ControlLocator("button", button), "press",
-        new Readback(new ControlLocator("text", "Note status"), "value_equals", becomes), Patient: Patient, Mode: mode);
+        "form", "root-form", new ControlLocator("button", button), "press",
+        new Readback(new ControlLocator("text", "Form status"), "value_equals", becomes), Patient: Patient, Mode: mode);
 
     public SignedEnvelope As(string person, string name = "Dana Synthetic", string lease = "lease-1", string? endpoint = null, long life = 30_000) =>
         Belay.Sign(Domains.Person, new PersonBody(1, endpoint ?? EndpointId, Organization, lease, person, name, Now, Now + life));

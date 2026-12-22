@@ -3,7 +3,7 @@
 import json
 import sys
 
-from run import ARMS, make
+from run import make
 from roleplay_harness import Relay
 
 arm, task, session = sys.argv[1:4]
