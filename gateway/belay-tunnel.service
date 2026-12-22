@@ -1,0 +1,19 @@
+[Unit]
+Description=Belay Connect tunnel
+Requires=belay-firewall.service
+After=belay-firewall.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/belay/gateway.env
+ExecStart=/usr/sbin/ip link add belay0 type wireguard
+ExecStart=/usr/bin/wg set belay0 listen-port 51820 private-key /etc/belay/tunnel.key
+ExecStart=/usr/sbin/ip address add ${BELAY_GATEWAY_ADDRESS}/32 dev belay0
+ExecStart=/usr/sbin/ip link set belay0 mtu 1420 up
+ExecStart=/usr/sbin/ip route add ${BELAY_POOL} dev belay0
+ExecStop=/usr/sbin/ip link delete belay0
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><IsPackable>false</IsPackable><NoWarn>$(NoWarn);CA1001;CA2007;CA1861</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <ProjectReference Include="../BelayConnect.Synthetic/BelayConnect.Synthetic.csproj" />
+    <None Include="../../contracts/*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="contracts" />
+  </ItemGroup>
+</Project>

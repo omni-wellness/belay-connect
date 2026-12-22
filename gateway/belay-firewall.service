@@ -1,0 +1,13 @@
+[Unit]
+Description=Belay Connect firewall
+Before=network-pre.target belay-tunnel.service
+Wants=network-pre.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/belay/nftables.conf
+
+[Install]
+WantedBy=multi-user.target

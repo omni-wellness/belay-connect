@@ -1,0 +1,21 @@
+<Application x:Class="BelayConnect.Desktop.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnExplicitShutdown">
+  <Application.Resources>
+    <SolidColorBrush x:Key="Ink" Color="#17211E" />
+    <SolidColorBrush x:Key="Quiet" Color="#55625E" />
+    <SolidColorBrush x:Key="Line" Color="#D5DCD9" />
+    <SolidColorBrush x:Key="Accent" Color="#0B6B57" />
+    <SolidColorBrush x:Key="Stop" Color="#A3231B" />
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+    <Style TargetType="Button">
+      <Setter Property="Padding" Value="16,9" /><Setter Property="Margin" Value="0,0,8,8" /><Setter Property="FontSize" Value="14" />
+      <Setter Property="Background" Value="White" /><Setter Property="BorderBrush" Value="{StaticResource Line}" /><Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Accent}" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Stop}" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="{StaticResource Stop}" />
+    </Style>
+  </Application.Resources>
+</Application>

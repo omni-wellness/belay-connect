@@ -1,0 +1,142 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Belay Connect tunnel gateway: one WireGuard host in the existing VPC, no inbound SSH, no public web surface.
+  Carries only API-to-computer commands. docs/DEPLOYMENT.md
+
+Parameters:
+  Environment: { Type: String, AllowedValues: [dev, prod] }
+  VpcId: { Type: AWS::EC2::VPC::Id }
+  PublicSubnetId: { Type: AWS::EC2::Subnet::Id, Description: Where the gateway listens for computers }
+  ApiRouteTableIds:
+    Type: CommaDelimitedList
+    Description: Exactly two route tables, those of the API Lambda's private subnets
+  ApiSubnetCidrs: { Type: String, Description: "Comma-separated private subnets the API Lambda runs in" }
+  ApiSecurityGroupId: { Type: AWS::EC2::SecurityGroup::Id }
+  ApiBaseUrl: { Type: String, AllowedPattern: "^https://.+/agent-hub/connect$" }
+  Pool: { Type: String, Default: 100.96.0.0/16 }
+  GatewayAddress: { Type: String, Default: 100.96.0.1 }
+  PrivateKeySecretArn: { Type: String, Description: Secrets Manager secret holding the WireGuard private key }
+  PeerTokenSecretArn: { Type: String, Description: Secrets Manager secret holding agent_hub_connect_gateway_token }
+  ArtifactBucket: { Type: String }
+  ArtifactKey: { Type: String, Description: Key of gateway.tar.gz made by build/package-gateway.sh }
+  ArtifactSha256: { Type: String, AllowedPattern: "^[0-9a-f]{64}$" }
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  InstanceType: { Type: String, Default: t4g.small }
+
+Resources:
+  Address:
+    Type: AWS::EC2::EIP
+    DeletionPolicy: Retain
+    Properties: { Domain: vpc }
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Belay Connect gateway
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: udp, FromPort: 51820, ToPort: 51820, CidrIp: 0.0.0.0/0, Description: WireGuard }
+        - { IpProtocol: tcp, FromPort: 7443, ToPort: 7443, SourceSecurityGroupId: !Ref ApiSecurityGroupId, Description: API to computers }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Belay API and AWS }
+        - { IpProtocol: udp, FromPort: 1024, ToPort: 65535, CidrIp: 0.0.0.0/0, Description: WireGuard to computers behind NAT }
+        - { IpProtocol: udp, FromPort: 53, ToPort: 53, CidrIp: 169.254.169.253/32, Description: DNS }
+
+  Interface:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref PublicSubnetId
+      GroupSet: [!Ref SecurityGroup]
+      SourceDestCheck: false
+      Description: !Sub belay-connect-${Environment}
+
+  AddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, NetworkInterfaceId: !Ref Interface }
+
+  # The interface outlives the instance, so replacing the host changes neither the address nor these routes.
+  RouteA:
+    Type: AWS::EC2::Route
+    Properties: { RouteTableId: !Select [0, !Ref ApiRouteTableIds], DestinationCidrBlock: !Ref Pool, NetworkInterfaceId: !Ref Interface }
+  RouteB:
+    Type: AWS::EC2::Route
+    Properties: { RouteTableId: !Select [1, !Ref ApiRouteTableIds], DestinationCidrBlock: !Ref Pool, NetworkInterfaceId: !Ref Interface }
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: gateway
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: [!Ref PrivateKeySecretArn, !Ref PeerTokenSecretArn] }
+              - { Effect: Allow, Action: s3:GetObject, Resource: !Sub "arn:${AWS::Partition}:s3:::${ArtifactBucket}/${ArtifactKey}" }
+
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref Role] }
+
+  Host:
+    Type: AWS::EC2::Instance
+    DependsOn: AddressAssociation
+    CreationPolicy: { ResourceSignal: { Timeout: PT10M } }
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref Profile
+      NetworkInterfaces: [{ DeviceIndex: "0", NetworkInterfaceId: !Ref Interface }]
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+      BlockDeviceMappings: [{ DeviceName: /dev/xvda, Ebs: { Encrypted: true, VolumeType: gp3, VolumeSize: 10 } }]
+      Tags: [{ Key: Name, Value: !Sub "belay-connect-${Environment}" }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          trap '/opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource Host --region ${AWS::Region} || true' EXIT
+          dnf install -y wireguard-tools nftables aws-cfn-bootstrap
+          aws s3 cp "s3://${ArtifactBucket}/${ArtifactKey}" /root/gateway.tar.gz
+          echo "${ArtifactSha256}  /root/gateway.tar.gz" | sha256sum -c -
+          install -d -m 755 /opt/belay && tar -xzf /root/gateway.tar.gz -C /opt/belay
+          install -d -m 700 /etc/belay
+          umask 077
+          aws secretsmanager get-secret-value --secret-id "${PrivateKeySecretArn}" --query SecretString --output text > /etc/belay/tunnel.key
+          aws secretsmanager get-secret-value --secret-id "${PeerTokenSecretArn}" --query SecretString --output text > /etc/belay/peer-token
+          cat > /etc/belay/gateway.env <<EOF
+          BELAY_API=${ApiBaseUrl}
+          BELAY_TOKEN_FILE=/etc/belay/peer-token
+          BELAY_POOL=${Pool}
+          BELAY_GATEWAY_ADDRESS=${GatewayAddress}
+          EOF
+          sed -e 's#__API_NETWORKS__#${ApiSubnetCidrs}#' -e 's#__POOL__#${Pool}#' /opt/belay/nftables.conf > /etc/belay/nftables.conf
+          # The rules are in force before the machine forwards anything.
+          nft -f /etc/belay/nftables.conf
+          cp /opt/belay/*.service /etc/systemd/system/
+          printf 'net.ipv4.ip_forward=1\nnet.ipv4.conf.all.rp_filter=1\nnet.ipv6.conf.all.disable_ipv6=1\n' > /etc/sysctl.d/90-belay.conf
+          systemctl daemon-reload
+          systemctl enable --now belay-firewall.service belay-tunnel.service belay-gateway.service
+          sysctl --system
+          systemctl is-active belay-tunnel.service belay-gateway.service
+
+  # A host that stops answering is restarted by AWS on the same interface.
+  Recovery:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Belay Connect gateway failed its system check
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Dimensions: [{ Name: InstanceId, Value: !Ref Host }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions: [!Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover"]
+
+Outputs:
+  Endpoint: { Description: agent_hub_connect_gateway_endpoint, Value: !Sub "${Address.PublicIp}:51820" }

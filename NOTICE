@@ -1,0 +1,12 @@
+Belay Connect
+Copyright 2026 Omni Wellness
+
+Source available under the PolyForm Noncommercial License 1.0.0 (LICENSE.md). Commercial use needs a licence from Omni
+Wellness.
+
+This product includes NVIDIA Open Computer Agent (NOCA) Computer Controller, Copyright (c) 2026 NVIDIA CORPORATION &
+AFFILIATES, under the Apache License 2.0, modified by Omni Wellness: https://github.com/omni-wellness/NOCA. It is not an
+NVIDIA release.
+This product is distributed alongside WireGuardNT's wireguard.dll, Copyright (C) WireGuard LLC, used only through the
+API of its wireguard.h, under its Prebuilt Binaries License. "WireGuard" is a registered trademark of Jason A. Donenfeld.
+Belay Connect is not endorsed by NVIDIA or by the WireGuard project.

@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using BelayConnect.Core;
+using BelayConnect.Protocol;
+using QRCoder;
+
+namespace BelayConnect.Desktop;
+
+public partial class MainWindow : Window
+{
+    private readonly Controller _controller;
+    private string? _shownLink;
+    private string _askProblem = "";
+
+    public MainWindow(Controller controller)
+    {
+        _controller = controller;
+        InitializeComponent();
+        Show(controller.Status);
+        controller.Changed += status => Dispatcher.BeginInvoke(() => Show(status));
+        // Closing the window leaves Belay as it is, in the notification area.
+        Closing += (_, e) =>
+        {
+            e.Cancel = true;
+            Hide();
+        };
+    }
+
+    private static Visibility When(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+
+    private void Show(AgentStatus? status)
+    {
+        if (status is null)
+        {
+            (Headline.Text, Detail.Text) = ("Belay Connect isn't running", "Restart this computer. If that doesn't help, install Belay Connect again.");
+            ConsentPanel.Visibility = PairPanel.Visibility = LivePanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var needsConsent = !status.ConsentGiven;
+        var pairing = !needsConsent && status.State is AgentStates.NotEnrolled or AgentStates.Enrolling or AgentStates.Revoked or AgentStates.Broken;
+        ConsentPanel.Visibility = When(needsConsent);
+        PairPanel.Visibility = When(pairing && !needsConsent);
+        LivePanel.Visibility = When(!needsConsent && !pairing);
+        (Headline.Text, Detail.Text) = Words(status, needsConsent);
+
+        PairButton.Visibility = When(status.Enrollment is null);
+        CodePanel.Visibility = When(status.Enrollment is not null);
+        if (status.Enrollment is { } view && view.Link != _shownLink)
+        {
+            _shownLink = view.Link;
+            LinkText.Text = new Uri(view.Link).GetLeftPart(UriPartial.Path);
+            UserCode.Text = view.UserCode;
+            VerificationCode.Text = $"{view.VerificationCode[..3]} {view.VerificationCode[3..]}";
+            using var data = QRCodeGenerator.GenerateQrCode(view.Link, QRCodeGenerator.ECCLevel.M);
+            using var png = new MemoryStream(new PngByteQRCode(data).GetGraphic(8));
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = png;
+            image.EndInit();
+            Qr.Source = image;
+        }
+
+        var held = status.Hold.Length > 0;
+        TaskBox.Visibility = When(status.Task is not null || status.CheckNeeded);
+        TaskTitle.Text = status.CheckNeeded ? "Please check the last step" : status.Task ?? "";
+        TaskDetail.Text = status.CheckNeeded
+            ? "Belay couldn't confirm that its last step worked. Look at the open record, correct it if needed, then press \"I've checked it\"."
+            : status.Hold switch
+            {
+                "you_took_over" => "Waiting, because you used the keyboard or mouse.",
+                "paused" => "Paused.",
+                "used_from_belay" => $"{status.Person} is doing a step from Belay. Use the keyboard or mouse to take over.",
+                _ => status.Permissions.Contains(Scopes.Act) ? "Reading and making changes." : "Reading only.",
+            };
+        Apps.Text = status.Apps.Count == 0 ? "None yet. Your administrator chooses them in Belay." : string.Join(", ", status.Apps);
+        ResumeButton.Visibility = When(held && !status.CheckNeeded);
+        CheckedButton.Visibility = When(status.CheckNeeded);
+        PauseButton.Visibility = When(status.Task is not null && !held);
+        StopButton.Visibility = When(status.State is AgentStates.On or AgentStates.Suspended);
+        TurnOnButton.Visibility = When(status.State == AgentStates.Stopped);
+        UpdatePanel.Visibility = When(status.Update is not null);
+        UpdateText.Text = $"Version {status.Update} is ready. Belay stops while it installs.";
+        Problem.Text = status.EnrollmentProblem switch
+        {
+            // What the person just tried stays said until they try something again.
+            null => _askProblem,
+            "denied" => "Your administrator didn't approve this computer.",
+            "expired" => "That code ran out. Connect again for a new one.",
+            _ => "This computer couldn't be connected. Try again.",
+        };
+    }
+
+    private static (string, string) Words(AgentStatus status, bool needsConsent) => status switch
+    {
+        _ when needsConsent => ("Before you start", "Belay can work in your clinic's desktop programs on this computer. Read this first."),
+        { State: AgentStates.Enrolling } => ("Ask your administrator to approve", "They scan this with a phone and sign in to Belay."),
+        { State: AgentStates.NotEnrolled } => ("Not connected", "Connect this computer to your clinic's Belay account."),
+        { State: AgentStates.Revoked } => ("Disconnected by your clinic", "Belay can no longer use this computer. Connect again if you need it."),
+        { State: AgentStates.Broken } => ("Needs to be connected again", "The activity record on this computer was changed or damaged, so Belay has stopped."),
+        { State: AgentStates.Stopped } => ("Belay is stopped", "It can't see or use anything here until you turn it back on."),
+        { State: AgentStates.Suspended } => ("Paused by your clinic", "Your administrator has paused Belay on this computer."),
+        { Connected: false } => ("Connecting…", $"Trying to reach Belay for {status.OrganizationName}."),
+        { CheckNeeded: true } or { Hold.Length: > 0, Task: not null } => ("Belay is waiting", $"Connected for {status.OrganizationName}."),
+        { Task: not null } => ("Belay is working", $"Connected for {status.OrganizationName}."),
+        _ => ("Ready", $"Connected for {status.OrganizationName}. Nothing is running."),
+    };
+
+    private async void Ask(string name, object? body = null)
+    {
+        Problem.Text = _askProblem = "";
+        if (await _controller.TellAsync(name, body)) return;
+        Problem.Text = _askProblem = name is IpcNames.Enroll or IpcNames.InstallUpdate
+            ? "Belay couldn't be reached. Check this computer's internet connection and try again."
+            : "That didn't work. Try again.";
+    }
+
+    private void Agree(object sender, RoutedEventArgs e) => Ask(IpcNames.Consent, new Answer(true));
+    private void Pair(object sender, RoutedEventArgs e) => Ask(IpcNames.Enroll, new EnrollRequest(Environment.MachineName));
+    private void Resume(object sender, RoutedEventArgs e) => Ask(IpcNames.Resume);
+    private void Checked(object sender, RoutedEventArgs e) => Ask(IpcNames.Checked);
+    private void Pause(object sender, RoutedEventArgs e) => Ask(IpcNames.Pause);
+    private void TurnOn(object sender, RoutedEventArgs e) => Ask(IpcNames.TurnOn);
+    private void InstallUpdate(object sender, RoutedEventArgs e) => Ask(IpcNames.InstallUpdate);
+    private void Withdraw(object sender, RoutedEventArgs e) => Ask(IpcNames.Consent, new Answer(false));
+
+    private void Stop(object sender, RoutedEventArgs e)
+    {
+        _controller.StopNow();
+        Ask(IpcNames.Stop);
+    }
+
+    private void Uninstall(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true });
+}

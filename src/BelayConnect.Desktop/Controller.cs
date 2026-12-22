@@ -1,0 +1,208 @@
+using System.IO;
+using System.Net;
+using System.Text.Json;
+using BelayConnect.Core;
+using BelayConnect.Protocol;
+using BelayConnect.Windows;
+
+namespace BelayConnect.Desktop;
+
+/// <summary>
+/// The interactive half: keeps the pipe to the service, runs the controller while the service says it may run, reports a
+/// person's input, and carries out the commands the service has verified. Losing the service stops everything here.
+/// </summary>
+public sealed class Controller : IAsyncDisposable
+{
+    private static readonly string Work = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Belay Connect", "Run");
+
+    private readonly Presence _presence = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Lock _gate = new();
+    private IpcPeer? _peer;
+    private NocaProcess? _noca;
+    private DesktopExecutor? _executor;
+    private string _address = "";
+    private long _quietFrom;
+
+    public AgentStatus? Status { get; private set; }
+    public event Action<AgentStatus?>? Changed;
+    /// <summary>Asks the person whether a task may start; answered by the tray.</summary>
+    public Func<string, CancellationToken, Task<bool>> AskToStart { get; set; } = (_, _) => Task.FromResult(false);
+
+    public Controller() => _presence.LockChanged += locked =>
+    {
+        if (locked) StopNow();
+    };
+
+    public void Start()
+    {
+        DpapiStore.Private(Work);
+        // Left by a run that was cut off. Nothing here is used twice.
+        foreach (var old in Directory.EnumerateDirectories(Work)) Directory.Delete(old, recursive: true);
+        _ = ConnectAsync();
+        _ = WatchAsync();
+    }
+
+    private async Task ConnectAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+                limit.CancelAfter(TimeSpan.FromSeconds(10));
+                await using var pipe = await Pipes.ConnectAsync(limit.Token);
+                await using var peer = new IpcPeer(pipe, HandleAsync);
+                _peer = peer;
+                var beat = RefreshAsync(peer);
+                await peer.RunAsync(_stop.Token);
+                await beat;
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException or UnauthorizedAccessException or TimeoutException
+                or System.ComponentModel.Win32Exception)
+            {
+                // Tried again below; until then the window says the service is not there.
+            }
+            _peer = null;
+            CloseController();
+            Set(null);
+            await Task.Delay(1500);
+        }
+    }
+
+    private async Task RefreshAsync(IpcPeer peer)
+    {
+        try
+        {
+            while (true)
+            {
+                var status = await peer.AskAsync<AgentStatus>(IpcNames.Status, null, _stop.Token);
+                Match(await peer.AskAsync<DesktopConfiguration>(IpcNames.Configure, null, _stop.Token));
+                Set(status);
+                await Task.Delay(1000, _stop.Token);
+            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ProtocolException)
+        {
+            await peer.DisposeAsync();
+        }
+    }
+
+    private void Set(AgentStatus? status)
+    {
+        Status = status;
+        Changed?.Invoke(status);
+    }
+
+    private void Match(DesktopConfiguration wanted)
+    {
+        lock (_gate)
+        {
+            var run = wanted.MayRun && !_presence.Locked;
+            if (!run || wanted.Address != _address || _noca is { Running: false }) CloseController();
+            if (!run || _noca is not null) return;
+            try
+            {
+                _noca = new NocaProcess(
+                    Path.Combine(AppContext.BaseDirectory, "noca", "computer_controller.exe"), IPAddress.Parse(wanted.Address), Work);
+                var processes = new ProcessInspector();
+                _executor = new DesktopExecutor(
+                    new WindowsScreen(_presence), _noca.Client, processes, _presence, TimeProvider.System, new LiveView(processes, _presence));
+                _address = wanted.Address;
+            }
+            catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                CloseController(); // Tried again at the next beat; commands are refused meanwhile.
+            }
+        }
+    }
+
+    private void CloseController()
+    {
+        lock (_gate)
+        {
+            _executor?.Suspend();
+            _executor = null;
+            _noca?.Dispose();
+            _noca = null;
+            _address = "";
+        }
+    }
+
+    private async Task<object?> HandleAsync(string name, JsonElement body, CancellationToken ct)
+    {
+        switch (name)
+        {
+            case IpcNames.Suspend:
+                // Runs to its end before the next frame is read, so the order they were sent in is the order they apply in.
+                Suspend(Read<SuspendNotice>(body).Reason);
+                return null;
+            case IpcNames.Execute:
+                var executor = _executor;
+                return executor is null
+                    ? DesktopOutcome.Refused("controller_unavailable")
+                    : await executor.ExecuteAsync(Read<DesktopRequest>(body), ct);
+            case IpcNames.AskToStart:
+                return new Answer(await AskToStart(Read<StartQuestion>(body).Purpose, ct));
+            default:
+                throw new ProtocolException("unknown_request");
+        }
+    }
+
+    private void Suspend(string reason)
+    {
+        if (reason.Length > 0)
+        {
+            _executor?.Suspend();
+            _noca?.MayAct(false);
+            return;
+        }
+        // The hand that pressed "Allow" is still on the mouse.
+        _quietFrom = Environment.TickCount64 + 1500;
+        _noca?.MayAct(true);
+        _executor?.Allow();
+    }
+
+    /// <summary>Stop, felt at once: the controller ends here before the service is even asked.</summary>
+    public void StopNow() => CloseController();
+
+    private async Task WatchAsync()
+    {
+        var last = _presence.TakeoverCount;
+        while (!_stop.IsCancellationRequested)
+        {
+            await Task.Delay(100);
+            if (_presence.Acting) continue;
+            var now = _presence.TakeoverCount;
+            if (now == last) continue;
+            last = now;
+            if (Status is not { Task: not null, Hold: "" or "used_from_belay" } || _presence.WasMine(now) || Environment.TickCount64 < _quietFrom) continue;
+            _executor?.Suspend();
+            await TellAsync(IpcNames.Takeover);
+        }
+    }
+
+    public async Task<bool> TellAsync(string name, object? body = null)
+    {
+        if (_peer is not { } peer) return false;
+        try
+        {
+            await peer.AskAsync<JsonElement>(name, body, _stop.Token);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ProtocolException)
+        {
+            return false;
+        }
+    }
+
+    private static T Read<T>(JsonElement body) => body.Deserialize<T>(Wire.Json) ?? throw new ProtocolException("malformed");
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        CloseController();
+        _presence.Dispose();
+    }
+}

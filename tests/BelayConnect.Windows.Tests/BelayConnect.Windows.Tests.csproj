@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1416;CA2007;CA1303;CA1305;CA5359</NoWarn>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/BelayConnect.Windows/BelayConnect.Windows.csproj" /></ItemGroup>
+</Project>

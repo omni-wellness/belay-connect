@@ -1,0 +1,46 @@
+# What has been verified, 21 December 2026
+
+| What | How | Result |
+| --- | --- | --- |
+| Endpoint logic, end to end | `BelayConnect.Tests`: real agent, listener, IPC, executor and controller client; synthetic program, controller and Belay | 25 pass. Earlier the same day 19 safety checks were removed one at a time; every removal failed a test |
+| With Belay's real API and PostgreSQL | API repository, `qa/belay/scenarios/test_belay_connect.py` with `BELAY_CONNECT_SIMULATOR`. Cognito's keys and the tunnel are stand-ins | Pass |
+| **Installed on Windows 11** | One laptop, unsigned build, a made-up program and patient; Belay's real API, the gateway's real files and a real WireGuard tunnel to another computer on the same network | See below |
+| One approved action under replay, reordering and crashes | `formal/belay/ConnectDesktop.tla` | Holds, 760 states |
+| Who can reach whom | `gateway/test-tunnel.sh`: real WireGuard, containers | 11 pass |
+| NOCA's real controller on Linux | `tests/agent/real/run.sh` | 12 of 12 changes verified |
+| How well a model uses it | `tests/agent`, before the autonomy modes were added: 12 tasks, Haiku 5.5 and Sonnet 5.5, 5 runs each | 60/60 each; one of two held-out tasks failed all 10 |
+| Reproducible staging | `build/reproduce.sh`, same computer, two directories | Identical |
+
+## On Windows
+
+| | Result |
+| --- | --- |
+| Install, four upgrades keeping the enrollment, uninstall | Clean. Compared with a list of services, drivers, firewall rules, routes and folders taken before: only the kept activity record remained |
+| Pairing by code and number; service at boot; tray app | Work |
+| Tunnel | One address, one route, packets of 1420. Port 7443 answers through it and 139, 445, 3389 and 8000 do not |
+| Changes, checked against the program's own log | Verified, in 1.5 to 3 s when idle and up to 10 s with both computers busy |
+| Modes | Submit left to a person in Auto (no submit), done in Auto (no Rx). Refill and signature refused in both |
+| Wrong patient open | Read and write refused |
+| Live view | A person signed the note from it. 5 to 8 pictures a second on a local network. Password and Windows key refused |
+| Somebody at the computer | Ends a remote person's control and Belay's work at once; 18 of 18 changes verified after "Let Belay continue" |
+| Stop | Tunnel, rules and controller gone; still stopped after the service restarts |
+| The tray app killed | The controller goes with it |
+
+Found and fixed there: the service did not start; the tunnel's packet size was never set; the live view was drawn at the
+wrong scale for programs that ignore display scaling; Windows' own key press when it brings a window forward was taken for a
+person's; and Belay's "started" notification, and its own window, could take the front from the program in use.
+
+## Known to fail
+
+**A button whose result cannot be worded in advance,** such as a status that becomes "Saved 10:42 AM by…". The change is
+made, reported uncertain, and changes stop until a person checks.
+
+## Not verified
+
+- **Locking, signing out, sleep and fast user switching.** Written and tested without Windows; not done on the laptop.
+- **Updating itself.** There is no release key or signing certificate, so no update can be offered.
+- **Any real clinical program,** and how it names its controls. **Windows 10.** Remote desktop sessions are not supported.
+- **Another program's window over the allowed one** in the live view, and large windows on Windows.
+- **Inside a live Hermes turn.** Model runs used the tools directly, not the Hermes loop or a workspace image.
+- **`deploy/gateway.yaml`.** Written, never created. The live view has not been used across the internet.
+- **A signed build,** and Smart App Control, which was off on the laptop.

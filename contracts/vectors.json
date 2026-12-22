@@ -1,0 +1,61 @@
+{
+  "about": "Synthetic. Written by Belay's API code and checked by Belay Connect's, so the two cannot drift apart.",
+  "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  "key_id": "k1-56475aa75463474c0285df5dbf2bcab7",
+  "command": {
+    "key_id": "k1-56475aa75463474c0285df5dbf2bcab7",
+    "payload": "eyJhcHByb3ZhbCI6bnVsbCwiY29tbWFuZCI6eyJhY3QiOnsiYWN0aW9uIjoicHJlc3MiLCJhcHBfaWQiOiJyZWNvcmRzIiwiY29udHJvbCI6eyJuYW1lIjoiU2lnbiBub3RlIiwicm9sZSI6ImJ1dHRvbiIsIndpdGhpbiI6bnVsbH0sInBhdGllbnQiOnsiaWRlbnRpZmllcnMiOlt7ImV4cGVjdGVkIjoiMTk4MC0wMi0yOSIsImtpbmQiOiJkb2IifSx7ImV4cGVjdGVkIjoiU1lOLTEiLCJraW5kIjoibXJuIn1dLCJwYXRpZW50X3JlZiI6InBhdGllbnQ6OSJ9LCJyZWFkYmFjayI6eyJjb250cm9sIjp7Im5hbWUiOiJTdGF0dXMg4oCUIMOpdGF0Iiwicm9sZSI6InRleHQiLCJ3aXRoaW4iOiJOb3RlIn0sImV4cGVjdCI6InZhbHVlX2VxdWFscyIsInZhbHVlIjoiU2lnbmVkIn0sInRleHQiOm51bGwsIndpbmRvd19pZCI6IncxIn0sImtpbmQiOiJhY3QifSwiZW5kcG9pbnRfaWQiOiJjZXBfMSIsImV4cGlyZXNfYXQiOjMxMDAwLCJpc3N1ZWRfYXQiOjEwMDAsImxlYXNlX2lkIjoiY2xzXzEiLCJub25jZSI6Im4iLCJvcmdhbml6YXRpb25faWQiOiI3Iiwic2VxIjozLCJ2IjoxfQ",
+    "signature": "Va9-vgo1H9SdE_kC64L3XXiiy9J2HpeUA81lNOqJKWDWrINvAPHrg1dcbdesMRu9H6LYeoMQ6cVxoU0hUKe5Ag"
+  },
+  "action_digest": {
+    "endpoint_id": "cep_1",
+    "run_ref": "cls_1",
+    "act": {
+      "app_id": "records",
+      "window_id": "w1",
+      "control": {
+        "role": "button",
+        "name": "Sign note",
+        "within": null
+      },
+      "action": "press",
+      "text": null,
+      "patient": {
+        "patient_ref": "patient:9",
+        "identifiers": [
+          {
+            "kind": "dob",
+            "expected": "1980-02-29"
+          },
+          {
+            "kind": "mrn",
+            "expected": "SYN-1"
+          }
+        ]
+      },
+      "readback": {
+        "control": {
+          "role": "text",
+          "name": "Status — état",
+          "within": "Note"
+        },
+        "expect": "value_equals",
+        "value": "Signed"
+      }
+    },
+    "digest": "923df7ce67b55740b542ee721f7b0c851cbbd76aa9c1d7d5161580a5fe286624",
+    "digest_with_empty_text": "94182f21fe3918ea4f69c88af7f864790a4dde498f83dd6fbff09fb8d6adcf30"
+  },
+  "verification_code": {
+    "device_key": "ZGV2aWNl",
+    "tunnel_key": "dHVubmVs",
+    "tls_certificate": "Y2VydA",
+    "challenge": "challenge",
+    "code": "460052"
+  },
+  "receipt_hash": {
+    "payload": "eyJzZXEiOjF9",
+    "hash": "220dc617fec188844bd6888c471c8dafe9c8498d691d3934a8f9db87be531729"
+  }
+}

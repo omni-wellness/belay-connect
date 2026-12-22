@@ -1,0 +1,20 @@
+[Unit]
+Description=Belay Connect peers
+Requires=belay-tunnel.service
+After=belay-tunnel.service
+
+[Service]
+EnvironmentFile=/etc/belay/gateway.env
+ExecStart=/usr/bin/python3 -I /opt/belay/belay_gateway.py
+Restart=always
+RestartSec=2
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_NETLINK AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

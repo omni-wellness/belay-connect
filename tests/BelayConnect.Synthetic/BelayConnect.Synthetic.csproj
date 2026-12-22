@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><NoWarn>$(NoWarn);CA1001;CA1051;CA1002;CA2007</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/BelayConnect.Listener/BelayConnect.Listener.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,48 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- One file, for every user of the computer. $(Stage) is made by build/stage.py and holds only checked files. -->
+  <Package Name="Belay Connect" Manufacturer="Omni Wellness" Version="$(Version)" UpgradeCode="5b7f0a0e-8a54-4d0f-9a53-2f3f3c1d7b61"
+           Scope="perMachine" Compressed="yes" InstallerVersion="500">
+    <!-- An older version never replaces a newer one, whoever signed it. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Belay Connect is already installed." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Launch Condition="VersionNT64 AND WINDOWSBUILD &gt;= 19045" Message="Belay Connect needs 64-bit Windows 10 22H2 or later." />
+    <Property Id="WINDOWSBUILD">
+      <RegistrySearch Id="Build" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPHELPLINK" Value="https://omni-wellness.org" />
+
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Belay Connect" /></StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main">
+      <Files Directory="INSTALLFOLDER" Include="$(Stage)\**">
+        <Exclude Files="$(Stage)\BelayConnect.Service.exe" /><Exclude Files="$(Stage)\BelayConnect.exe" />
+      </Files>
+      <Component Id="ServiceComponent" Directory="INSTALLFOLDER" Bitness="always64">
+        <File Id="ServiceExe" Source="$(Stage)\BelayConnect.Service.exe" KeyPath="yes" />
+        <ServiceInstall Id="Service" Name="BelayConnect" DisplayName="Belay Connect"
+                        Description="Keeps this computer's private connection to Belay and checks everything Belay asks it to do."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem">
+          <ServiceDependency Id="Nsi" /><ServiceDependency Id="Tcpip" />
+        </ServiceInstall>
+        <ServiceControl Id="ServiceControl" Name="BelayConnect" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+        <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\BelayConnect">
+          <RegistryValue Name="EventMessageFile" Type="expandable" Value="%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\EventLogMessages.dll" />
+        </RegistryKey>
+      </Component>
+      <Component Id="DesktopComponent" Directory="INSTALLFOLDER" Bitness="always64">
+        <File Id="DesktopExe" Source="$(Stage)\BelayConnect.exe" KeyPath="yes">
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Belay Connect" Advertise="yes" />
+        </File>
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="BelayConnect" Type="string" Value="&quot;[#DesktopExe]&quot; --background" />
+      </Component>
+    </Feature>
+
+    <CustomAction Id="Forget" FileRef="ServiceExe" ExeCommand="--uninstalled" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <!-- Uninstalling only: an update keeps the enrollment. -->
+      <Custom Action="Forget" After="StopServices" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
