@@ -41,6 +41,10 @@ public static partial class PatientChecks
         return matched > 0 ? matched : throw new ProtocolException("patient_identifiers_too_few");
     }
 
+    /// <summary>The controls that say whose chart it is, by reference.</summary>
+    public static IReadOnlyList<string> Places(AppRule rule, IReadOnlyList<NocaNode> nodes) =>
+        rule.PatientContext ? [.. rule.PatientChecks.SelectMany(item => Controls.Find(nodes, item.Place)).Select(node => node.Ref).Distinct()] : [];
+
     private static bool Applies(IdentityCheck item, Dictionary<string, string> results)
     {
         if (item.Only is null) return true;

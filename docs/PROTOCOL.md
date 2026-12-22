@@ -58,7 +58,8 @@ on its own monotonic counter, never by its clock; after five minutes without an 
 
 An `act` names its control by role, exact name and optionally the section it is in. It must match exactly one control.
 It also says what must be true afterwards (`readback`), which must not already be true: `value_equals`, `exists`, `absent`,
-or `has_state` (selected, expanded, collapsed, checked). A verified change answers with what is new on the screen.
+`asks` (the program has opened a question or a form in front of the control that was used) or `has_state` (selected, expanded,
+collapsed, checked, unchecked). A verified change answers with what is new on the screen.
 
 The tray app matches its own window to the controller's by process, title and bounds, and two alike are refused. It returns the first 200 controls of a window without calling that truncated, so the rest
 are paged from the same snapshot before anything is judged.

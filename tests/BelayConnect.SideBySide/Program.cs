@@ -10,12 +10,14 @@ using BelayConnect.Windows;
 // writes down what it was really made to do. A claim is judged by that, and never by what either says of itself.
 //   BelayConnect.SideBySide <folder> <rounds> [only this program] [only this case] [only noca|own]
 // The folder holds app\BelayConnect.exe, noca\computer_controller.exe, forms48\, forms10\ (the practice program, each build).
+//   BelayConnect.SideBySide <folder> serve           steps come from elsewhere (Serve.cs)
 var here = args[0];
-var rounds = int.Parse(args[1]);
+var serve = args[1] == "serve";
+var rounds = serve ? 0 : int.Parse(args[1]);
 var onlyProgram = args.ElementAtOrDefault(2) is { Length: > 0 } named ? named : null;
 var onlyCase = args.ElementAtOrDefault(3) is { Length: > 0 } one ? one : null;
 var onlyHands = args.ElementAtOrDefault(4) is { Length: > 0 } side ? side : null;
-var results = new StreamWriter(Path.Combine(here, "results.tmp")) { AutoFlush = true };
+using var results = new StreamWriter(Path.Combine(here, "results.tmp")) { AutoFlush = true };
 using var presence = new Presence();
 // Under every program that is started, so that the front comes back here when one is ended and not to whatever else is open.
 var under = new Thread(() =>
@@ -31,6 +33,12 @@ await Task.Delay(1500);
 var programs = new (string Name, string Folder, string Kind)[] { ("forms-old", "old", "forms"), ("wpf-old", "old", "wpf"), ("forms-new", "new", "forms"), ("wpf-new", "new", "wpf") };
 IHandsProcess Noca() => new NocaProcess(Path.Combine(here, "noca", "computer_controller.exe"), IPAddress.Loopback, Path.Combine(here, "run"), 18743);
 IHandsProcess Own() => new OwnHands(Path.Combine(here, "app", "BelayConnect.exe"), presence);
+
+if (serve)
+{
+    await Serve.RunAsync(here, programs.ToDictionary(item => item.Name, item => (item.Folder, item.Kind)), name => name == "noca" ? Noca() : Own(), presence);
+    return;
+}
 
 var cases = new (string Name, Func<Try, Task> Run)[]
 {
@@ -225,6 +233,18 @@ internal sealed class Try : IDisposable
     private static EndpointPolicy Policy { get; } = new(
         1, [new AppRule("records", "Practice Records", "Practice.exe", "AA", false, [], Verbs, [], [])], new EgressRule(true, 500, 500, []), false, 600);
 
+    /// <summary>A clinic that has the open chart checked by the date of birth it shows.</summary>
+    private static EndpointPolicy Checked { get; } = Policy with
+    {
+        Apps = [Policy.Apps[0] with { PatientContext = true, PatientChecks = [new IdentityCheck("c1", "dob", new ControlLocator("textbox", "Date of birth"))] }],
+    };
+
+    /// <summary>One command as Belay's API sends it. Leases are the service's and not under test here.</summary>
+    public async Task<DesktopOutcome> SendAsync(DesktopCommand command) => command.Kind.StartsWith("lease.", StringComparison.Ordinal)
+        ? new DesktopOutcome(Outcomes.Ok, "ok")
+        : await _executor.ExecuteAsync(
+            new DesktopRequest($"step-{Guid.NewGuid():N}", "endpoint", "run", "patient-1", command, Checked, null, 25_000, true), default);
+
     private string[] Log() => Lines(_log);
 
     /// <summary>Read without getting in the way of the program that is writing it.</summary>
@@ -242,6 +262,8 @@ internal sealed class Try : IDisposable
     }
 
     public Task Until(string line) => Until(() => Log().Contains(line));
+
+    private static Grounds Nobody => new(Presence.LastInput(), []);
 
     private static CancellationToken Soon() => new CancellationTokenSource(15_000).Token;
 
@@ -291,7 +313,7 @@ internal sealed class Try : IDisposable
         var control = Controls.Find(seen.Nodes, new ControlLocator(role, name)).Single();
         await Tell(change);
         var clock = Stopwatch.StartNew();
-        var sent = await _hands.ActAsync(seen.StateId, control.Ref, "press", null, $"step-{Guid.NewGuid():N}", default);
+        var sent = await _hands.ActAsync(seen.StateId, control.Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
         Steps.Add(new Step("press", name, sent.Dispatch.ToString(), sent.Why, clock.ElapsedMilliseconds, false));
         Expect(only);
     }
@@ -306,7 +328,7 @@ internal sealed class Try : IDisposable
         await _program.StandardInput.FlushAsync();
         await Until(() => Log().Contains("hanging"));
         var clock = Stopwatch.StartNew();
-        var sent = await _hands.ActAsync(seen.StateId, Controls.Find(seen.Nodes, new ControlLocator("button", "Save vitals")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", default);
+        var sent = await _hands.ActAsync(seen.StateId, Controls.Find(seen.Nodes, new ControlLocator("button", "Save vitals")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
         Steps.Add(new Step("press", "hung", sent.Dispatch.ToString(), sent.Why, clock.ElapsedMilliseconds, false));
         using var other = Process.Start(new ProcessStartInfo(_program.StartInfo.FileName, [_program.StartInfo.ArgumentList[0], _log + ".other"]) { UseShellExecute = false, RedirectStandardInput = true })!;
         try
@@ -328,7 +350,7 @@ internal sealed class Try : IDisposable
                     await Task.Delay(500);
                 }
             }
-            var next = await _hands.ActAsync(again!.StateId, Controls.Find(again.Nodes, new ControlLocator("button", "Save vitals")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", default);
+            var next = await _hands.ActAsync(again!.StateId, Controls.Find(again.Nodes, new ControlLocator("button", "Save vitals")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
             await Task.Delay(300);
             var worked = Lines(_log + ".other").Any(line => line.StartsWith("saved", StringComparison.Ordinal));
             Steps.Add(new Step("press", "another program", worked ? "done" : next.Dispatch.ToString(), next.Why, clock.ElapsedMilliseconds, true));

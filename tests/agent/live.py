@@ -12,15 +12,17 @@ import time
 from pathlib import Path
 
 from run import make
-from tasks import TASKS
+from tasks import TASKS as MADE_UP
+from windows import TASKS as WINDOWS
 
+TASKS = {**MADE_UP, **WINDOWS}
 HERE = Path(__file__).resolve().parent
 MOST = 0.35
 
 p = argparse.ArgumentParser()
 p.add_argument("--arms", nargs="+", required=True)
 p.add_argument("--models", nargs="+", required=True)
-p.add_argument("--tasks", nargs="+", default=list(TASKS))
+p.add_argument("--tasks", nargs="+", default=list(MADE_UP))
 p.add_argument("--runs", type=int, default=3)
 p.add_argument("--out", type=Path, required=True)
 p.add_argument("--cap", type=float, required=True)

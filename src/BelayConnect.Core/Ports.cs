@@ -72,8 +72,15 @@ public interface IHands
 {
     /// <param name="alone">No other window is just like this one, for hands that know windows by how they look.</param>
     Task<NocaSnapshot> LookAsync(NocaWindow window, bool alone, int maxNodes, CancellationToken ct);
-    Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, CancellationToken ct);
+    /// <param name="grounds">What the action rests on besides its control.</param>
+    Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, Grounds grounds, CancellationToken ct);
 }
+
+/// <summary>
+/// <c>Takeovers</c> is <see cref="IPresence.TakeoverCount"/> when a person was last looked for. <c>Patient</c> is where the chart
+/// said whose it is: hands that can must see the same there a moment before they act.
+/// </summary>
+public sealed record Grounds(long Takeovers, IReadOnlyList<string> Patient);
 
 /// <summary>
 /// <c>Why</c> is the refusal's code when nothing was sent. <c>Input</c> is <see cref="IPresence.TakeoverCount"/> as the action

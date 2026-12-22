@@ -17,9 +17,23 @@ public static class OpenLists
         {
             // The window holds as much of the list as fits, in the list's own order. Anything else in it, and it is something else.
             var shown = Items(box, nodes, byRef);
-            if (shown.Length > 0 && open.Exists(field => !Inside(field, box, byRef) && Holds(Items(field, nodes, byRef), shown))) copies.Add(box.Ref);
+            if (shown.Length > 0 && !shown.Any(string.IsNullOrWhiteSpace) && OnlyAList(box, nodes, byRef) && open.Exists(field => !Inside(field, box, byRef) && Holds(Items(field, nodes, byRef), shown))) copies.Add(box.Ref);
         }
         return copies.Count == 0 ? seen : seen with { Nodes = [.. nodes.Where(node => !copies.Contains(node.Ref) && !copies.Any(copy => Inside(node, byRef[copy], byRef)))] };
+    }
+
+    /// <summary>A question with a button, or words beside the list, is no copy of anything and stays.</summary>
+    private static bool OnlyAList(NocaNode box, IReadOnlyList<NocaNode> nodes, Dictionary<string, NocaNode> byRef)
+    {
+        return nodes.Where(node => Inside(node, box, byRef)).All(node => Is(node, "list") || Is(node, "list_item") || Is(node, "listitem") || Is(node, "scrollbar")
+            || InA(node, "scrollbar") || (Is(node, "text") && (InA(node, "list_item") || InA(node, "listitem"))) || (Is(node, "image") && InA(node, "list_item")));
+
+        bool InA(NocaNode node, string role)
+        {
+            for (var i = 0; i < 64 && node.ParentRef is { } parent && byRef.TryGetValue(parent, out var next); i++, node = next)
+                if (Is(next, role)) return true;
+            return false;
+        }
     }
 
     private static string[] Items(NocaNode of, IReadOnlyList<NocaNode> nodes, Dictionary<string, NocaNode> byRef) =>

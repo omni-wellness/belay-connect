@@ -86,8 +86,13 @@ public static partial class TopWindows
         return true;
     }
 
-    /// <summary>Whether a person could use the window: a program turns one off while a question of its own is open in front of it.</summary>
-    public static bool Usable(nint window) => IsWindowEnabled(window) != 0;
+    /// <summary>
+    /// Whether a person could use the window: a program turns one off while a question of its own is open in front of it. One
+    /// that has closed is not one that waits.
+    /// </summary>
+    public static bool Usable(nint window) => IsWindowEnabled(window) != 0 || IsWindow(window) == 0;
+
+    public static bool Exists(nint window) => IsWindow(window) != 0;
 
     /// <summary>The title of the window that something is in.</summary>
     public static string Title(nint inside)

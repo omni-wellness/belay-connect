@@ -64,8 +64,8 @@ public sealed record IdentifierCheck(string Kind, string Expected);
 public sealed record PatientCheck(string PatientRef, IReadOnlyList<IdentifierCheck> Identifiers);
 
 /// <summary>
-/// What must be true on screen afterwards. <c>Expect</c>: <c>value_equals</c>, <c>exists</c>, <c>absent</c>, or
-/// <c>has_state</c> with <c>selected</c>, <c>expanded</c>, <c>collapsed</c> or <c>checked</c> as the value.
+/// What must be true on screen afterwards. <c>Expect</c>: <c>value_equals</c>, <c>exists</c>, <c>absent</c>,
+/// <c>asks</c> (the program has opened a question or a form in front of the control), or <c>has_state</c> with <c>selected</c>, <c>expanded</c>, <c>collapsed</c>, <c>checked</c> or <c>unchecked</c> as the value.
 /// </summary>
 public sealed record Readback(ControlLocator Control, string Expect, string? Value = null);
 

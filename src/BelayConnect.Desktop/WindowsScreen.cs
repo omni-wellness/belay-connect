@@ -55,7 +55,7 @@ public sealed class WindowsScreen(Presence presence) : IScreen
                     Id(window), window.ProcessId, element.CurrentName.ToString() ?? "", window.Handle == active, false,
                     NocaClient.Rectangle(box.left, box.top, box.right - box.left, box.bottom - box.top), !TopWindows.Usable(window.Handle)));
             }
-            catch (COMException)
+            catch (Exception e) when (NoAnswer(e))
             {
                 // Closed while it was being asked.
             }
@@ -85,11 +85,14 @@ public sealed class WindowsScreen(Presence presence) : IScreen
             var whole = Walk(root, null, 0, !TopWindows.Usable(window.Handle), nodes, kept, maxNodes, ct);
             return new NocaSnapshot(Id(window), nodes, !whole);
         }
-        catch (COMException)
+        catch (Exception e) when (NoAnswer(e))
         {
             throw new ProtocolException("window_gone");
         }
     }
+
+    /// <summary>What Windows' automation says when a program is gone, will not, or does not answer. .NET gives some of it names of its own.</summary>
+    internal static bool NoAnswer(Exception e) => e is COMException or TimeoutException or InvalidOperationException or UnauthorizedAccessException;
 
     internal static IUIAutomationCacheRequest Request(IUIAutomation automation, TreeScope scope)
     {
@@ -119,6 +122,7 @@ public sealed class WindowsScreen(Presence presence) : IScreen
         var reference = "n" + nodes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         // A question the program has opened is read as part of its window, and has a window of its own that can be used.
         if (type == Window && Value(element, Property.UIA_NativeWindowHandlePropertyId) is int handle and not 0) behind = !TopWindows.Usable(handle);
+        var at = nodes.Count;
         nodes.Add(Node(element, type, reference, parent, depth, behind));
         kept?.Add(element);
         // Null, not empty, for a control with nothing in it.
@@ -129,8 +133,16 @@ public sealed class WindowsScreen(Presence presence) : IScreen
             if (!Walk(child, reference, depth + 1, behind, nodes, kept, most, ct)) return false;
             if (kept is null) Marshal.ReleaseComObject(child);
         }
+        if (nodes[at].Role == "combobox" && !nodes.Skip(at + 1).Any(node => node.Role == "textbox")) nodes[at] = OnlyChosen(nodes[at]);
         return true;
     }
+
+    /// <summary>
+    /// A list with nowhere to type. Windows' automation can still put words in it, and older programs then show a choice they were
+    /// never told of. It is opened and chosen from, as a person has to.
+    /// </summary>
+    internal static NocaNode OnlyChosen(NocaNode node) =>
+        node.Actions.Contains("expand") ? node with { Actions = [.. node.Actions.Where(action => action != "set_text")] } : node;
 
     internal static NocaNode Node(IUIAutomationElement element, int type, string reference, string? parent, int depth, bool behind)
     {

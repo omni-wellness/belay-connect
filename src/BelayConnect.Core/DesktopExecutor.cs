@@ -140,7 +140,8 @@ public sealed class DesktopExecutor(
         if (changed is not null) return changed;
         Gate(takeovers);
 
-        var sent = await hands.ActAsync(grounds.StateId, target!.Ref, act.Action, act.Text, request.RequestId, ct);
+        var sent = await hands.ActAsync(grounds.StateId, target!.Ref, act.Action, act.Text, request.RequestId,
+            new Grounds(takeovers, PatientChecks.Places(rule, grounds.Nodes)), ct);
         if (sent.Dispatch == Dispatch.NotSent) return DesktopOutcome.Refused(sent.Why) with { IdentifiersMatched = matched };
         if (sent.Dispatch == Dispatch.Unknown) return DesktopOutcome.Uncertain("send_unconfirmed") with { IdentifiersMatched = matched };
         var outcome = await ReadBackAsync(request, rule, act, before.Nodes, sent.Input ?? takeovers, ct);
@@ -266,6 +267,9 @@ public sealed class DesktopExecutor(
             "exists" => found.Count == 1,
             "value_equals" => found.Count == 1 && readback.Value is { } value && !found[0].Protected
                 && (found[0].Value ?? found[0].Text) == value,
+            // Named by the control that was used: it is now behind something the program asks.
+            "asks" => found.Count == 1 && found[0].States.Contains(NocaNode.Behind),
+            "has_state" when readback.Value is "unchecked" => found.Count == 1 && !found[0].States.Contains("checked"),
             "has_state" => readback.Value is "selected" or "expanded" or "collapsed" or "checked"
                 ? found.Count == 1 && found[0].States.Contains(readback.Value)
                 : throw new ProtocolException("readback_unknown"),

@@ -47,6 +47,7 @@ SAY = {
     "question_open": "The program is asking something in front of that, so nothing behind it can be used. Read the screen and deal "
     "with what it asks first, or tell the person.",
     "control_changed": "The screen changed just before the step, so it was not done. Read it again and decide again.",
+    "window_changed": "Another window or chart came up just before the step, so it was not done. Read the screen again.",
     "program_busy": "The program is not answering, so the step was not done. Try once more, then tell the person.",
     "value_out_of_range": "That control does not go that far, so nothing was changed.",
     "control_denied": "The clinic does not allow that control to be used.",
@@ -97,15 +98,16 @@ class DesktopTools:
                       "steps": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
                           "control": {"type": "string", "description": "The control's name as shown."},
                           "in": {"type": "string", "description": "The group it is in, when the name is shown more than once."},
-                          "text": {"type": "string", "description": "What to put in a field, replacing what is there. Leave out to press the button or choose the tab."},
+                          "text": {"type": "string", "description": "What to put in a field, replacing what is there, or the choice to make in a list that opens. Leave out to press the button or choose the tab."},
                           "shows": {"type": "object", "description": "Buttons only: the one thing on the screen that will prove it worked, compared "
                                     "letter for letter. If it does not appear, the work stops until a person has looked. When the button adds to a list "
                                     "whose rows are shown, give `row`. When a status is shown beside it, give `control` and what it `becomes`. Otherwise a "
-                                    "field that the button empties: `control`, and `becomes` \"\".", "properties": {
+                                    "field that the button empties: `control`, and `becomes` \"\". When it opens a form or a question, `asks`: true, "
+                                    "and what it asks comes back.", "properties": {
                                         "row": {"type": "string", "description": "The whole new row, worded just as the rows there now, with what you typed."},
                                         "control": {"type": "string"}, "in": {"type": "string"},
                                         "becomes": {"type": "string", "description": "Its exact value afterwards."},
-                                        "gone": {"type": "boolean"}}}},
+                                        "gone": {"type": "boolean"}, "asks": {"type": "boolean"}}}},
                           "required": ["control"]}}, **choice}, ["steps"]),
         ]
 
@@ -186,6 +188,13 @@ class DesktopTools:
             if isinstance(act, str):
                 return self._report(done, fresh, number, len(steps), act)
             got = self._send({"kind": "act", "act": act})
+            if "text" in step and act["action"] == "expand" and (got["outcome"] == "verified" or got["code"] == "already_so"):
+                # A list to choose from: it is open now, and what was asked for is one of its choices.
+                self._nodes = [*self._nodes, *(got.get("nodes") or [])]
+                choice = self._act(app, {"control": step["text"], "in": step["control"]}, typed)
+                if isinstance(choice, str):
+                    return self._report(done, got.get("nodes") or [], number, len(steps), choice)
+                act, got = choice, self._send({"kind": "act", "act": choice})
             if got["code"] == "already_so" and act["action"] in ("set_text", "set_value", *STATE_AFTER):
                 # Read just now, on this patient's chart: the field holds it or the tab is open. There is nothing to do.
                 done.append(f"{step['control']} (already so)")
@@ -208,44 +217,55 @@ class DesktopTools:
     def _act(self, app: str, step: Mapping[str, Any], typed: Sequence[str]) -> dict[str, Any] | str:
         wanted = ("set_text", "set_value") if "text" in step else VERBS[:5]
         found = self._find(step.get("control", ""), step.get("in"), wanted)
+        if "text" in step and not found:
+            found = [(n, g) for n, g in self._find(step.get("control", ""), step.get("in"), ("expand",)) if n["role"] == "combobox"]
+            wanted = ("expand",)
         if len(found) != 1:
             return self._which(step, found)
         node, groups = found[0]
         able = [verb for verb in wanted if verb in node["actions"]]
         # An open branch offers both; what is wanted is the one that changes it.
-        verb = "collapse" if "collapse" in able and "expanded" in node["states"] else able[0]
+        verb = "collapse" if "collapse" in able and "expanded" in node["states"] else "select" if "select" in able else able[0]
+        if node["role"] == "combobox" and verb == "press" and "expand" in able:
+            verb = "expand"
         control = self._locator(node, groups, step.get("in"))
-        if "text" in step:
+        if "text" in step and verb != "expand":
             readback = {"control": control, "expect": "value_equals", "value": step["text"]}
         elif verb in STATE_AFTER:
             readback = {"control": control, "expect": "has_state", "value": STATE_AFTER[verb]}
+        elif node["role"] == "checkbox":
+            readback = {"control": control, "expect": "has_state", "value": "unchecked" if "checked" in node["states"] else "checked"}
         elif proof := self._proofs.get((app, node["name"])):
             readback = dict(proof)
         else:
             # `row` belongs in `shows`; beside it, it means the same.
             shows = {**(step.get("shows") or {}), **({"row": step["row"]} if step.get("row") else {})}
-            readback = self._shows(shows, node, groups, typed)
+            readback = {"control": control, "expect": "asks"} if shows.get("asks") else self._shows(shows, node, groups, typed)
             if isinstance(readback, str):
                 return readback
         return {"app_id": app, "window_id": self._window[1], "control": control, "action": verb, "readback": readback,
-                **({"text": step["text"]} if "text" in step else {}), **self._checked()}
+                **({"text": step["text"]} if "text" in step and verb != "expand" else {}), **self._checked()}
 
     def _shows(
         self, shows: Mapping[str, Any], button: Mapping[str, Any], groups: Sequence[str], typed: Sequence[str]
     ) -> dict[str, Any] | str:
         if shows.get("row"):
+            text = shows["row"].strip().removeprefix("- ")
+            for value in typed:
+                # The program shows what was typed, letter for letter; only the agent's retelling of it may differ.
+                text = re.sub(re.escape(value), lambda _, value=value: value, text, flags=re.IGNORECASE)
             shown = list(enumerate(walk(self._nodes)))
             rows = [(i, n, g) for i, (n, g) in shown if n["role"] in ROWS and n.get("name")]
+            empty = next((n["name"] for _, (n, _) in shown if n["role"] == "list" and n.get("name")
+                          and n["name"].strip().casefold() in [str(shows.get(k, "")).strip().casefold() for k in ("in", "control")]), None)
+            if empty and not any(g and g[-1] == empty for _, _, g in rows):
+                return {"control": {"role": "list_item", "name": text, "within": empty}, "expect": "exists"}
             if not rows:
                 return "`shows`: no list is on the screen now, so its rows cannot be worded." + self._beside(groups)
             # The list it names, by either word; else the one nearest to the button, as it was last shown.
             named = [str(shows[key]).strip().casefold() for key in ("in", "control") if shows.get(key)]
             rows = next((mine for name in named if (mine := [x for x in rows if any(g.casefold() == name for g in x[2])])), rows)
             at = max((i for i, (n, _) in shown if (n["role"], n.get("name")) == (button["role"], button["name"])), default=len(shown))
-            text = shows["row"].strip().removeprefix("- ")
-            for value in typed:
-                # The program shows what was typed, letter for letter; only the agent's retelling of it may differ.
-                text = re.sub(re.escape(value), lambda _, value=value: value, text, flags=re.IGNORECASE)
             _, node, path = min(rows, key=lambda row: abs(row[0] - at))
             return {"control": {"role": node["role"], "name": text, **({"within": path[-1]} if path else {})}, "expect": "exists"}
         if not shows.get("control"):
@@ -283,17 +303,15 @@ class DesktopTools:
         def same(a, b):
             return (a or "").strip().casefold() == (b or "").strip().casefold()
 
-        found, seen = [], set()
+        found = {}
         for node, groups in walk(self._nodes):
             if not same(node.get("name"), name) or (group and not any(same(g, group) for g in groups)):
                 continue
             if verbs is not None and not set(verbs) & set(node["actions"]):
                 continue
-            key = (node["role"], node["name"], groups)
-            if key not in seen:
-                seen.add(key)
-                found.append((node, groups))
-        return found
+            # The last one is as it was shown last.
+            found[(node["role"], node["name"], groups)] = (node, groups)
+        return list(found.values())
 
     def _groups(self, control: Mapping[str, Any]) -> tuple[str, ...]:
         return next((g for n, g in walk(self._nodes) if n["role"] == control["role"] and n["name"] == control["name"]
@@ -358,7 +376,7 @@ def outline(nodes) -> str:
     row_depth = None
     for node in nodes:
         depth, name, value = node["depth"], (node.get("name") or "").strip(), node.get("value")
-        acts, marks = set(node["actions"]) - {"focus"}, [s for s in node["states"] if s != "collapsed"]
+        acts, marks = set(node["actions"]) - {"focus"}, [s for s in node["states"] if s not in ("collapsed", "read_only")]
         if row_depth is not None and depth > row_depth and not acts:
             cell = name if not value or value == name else f"{name}: {value}" if name else value
             lines[-1] += (" | " if lines[-1].strip() != "-" else " ") + cell
@@ -373,7 +391,7 @@ def outline(nodes) -> str:
         elif acts & {"set_text", "set_value"}:
             text, kind = f"{name} = [{value or ''}]{note}", "field"
         elif acts:
-            text, kind = f"<{name}>{note}", f"button{depth}"
+            text, kind = f"<{name}>{f' = {value}' if value and value != name else ''}{note}", f"button{depth}"
         elif value and value != name:
             text, kind = f"{name}: {value}{note}", "field"
         else:

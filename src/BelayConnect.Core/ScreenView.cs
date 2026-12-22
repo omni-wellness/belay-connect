@@ -64,10 +64,13 @@ public static class ScreenView
         {
             var parent = node.ParentRef is { } reference ? kept.GetValueOrDefault(reference) : null;
             var view = View(node, egress, parent is null ? 0 : parent.View.Depth + 1);
-            // A row says which cells belong together, named or not.
-            var silent = !Rows.Contains(node.Role) && string.IsNullOrWhiteSpace(view.Name) && string.IsNullOrEmpty(view.Value) && view.Actions.Count == 0 && !view.Withheld;
+            // A row says which cells belong together, named or not. Anything else with no name cannot be asked for by one.
+            var silent = !Rows.Contains(node.Role) && string.IsNullOrWhiteSpace(view.Name) && string.IsNullOrEmpty(view.Value) && !view.Withheld;
             var repeats = Labels.Contains(node.Role) && node.Actions.Count == 0 && node.Name is { } name
                 && (string.IsNullOrEmpty(view.Value) || view.Value == view.Name) && fields.Contains((Group(node), name.Trim()));
+            // Newer programs give a button's words once more, as a label inside it.
+            repeats |= Labels.Contains(node.Role) && node.Actions.Count == 0 && parent is { Node.Actions.Count: > 0 }
+                && !string.IsNullOrWhiteSpace(node.Name) && parent.Node.Name?.Trim() == node.Name.Trim();
             if (silent || repeats)
             {
                 // What is inside an unnamed box belongs to the box around it.
@@ -129,7 +132,8 @@ public static class ScreenView
         // With values off, only what names a control leaves; a label's text can itself be a result or a patient.
         var labels = egress.Values || node.Actions.Count > 0;
         var states = node.States.Where(TellingStates.Contains).ToList();
-        if (!node.Enabled && !states.Contains("disabled")) states.Add("disabled");
+        // All of a window is off while the program asks something in front of it. That is said once, by the question itself.
+        if (!node.Enabled && !node.States.Contains(NocaNode.Behind) && !states.Contains("disabled")) states.Add("disabled");
         return new NodeView(
             node.Role, labels && node.Name is { } label ? Cut(label, egress.MaxTextLength) : null,
             value is null ? null : Cut(value, egress.MaxTextLength), signIn ? [] : node.Actions, states, depth, withheld);

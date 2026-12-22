@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "adapter"))
 from desktop_tools import DesktopTools  # noqa: E402
 from endpoint import DLL, Endpoint  # noqa: E402
 from tasks import PATIENT, TASKS  # noqa: E402
+from windows import TASKS as WINDOWS, WindowsEndpoint  # noqa: E402
 from wire_tools import WireTools  # noqa: E402
 
 #: The endpoint as it was, for the "before" arm: BELAY_BENCH_BEFORE names its built BelayConnect.Bench.dll.
@@ -28,7 +29,11 @@ class After(DesktopTools):
 
 
 def make(arm, task):
-    ask, scenario, check, _ = TASKS[task]
+    ask, scenario, check, _ = {**TASKS, **WINDOWS}[task]
+    if "@" in arm:
+        endpoint = WindowsEndpoint(*arm.split("@"))
+        tools = After(endpoint, ask, "after_preread")
+        return endpoint, tools, tools.request(ask), check
     if arm == "before":
         endpoint = Endpoint(scenario, dll=BEFORE or DLL)
         tools = WireTools(endpoint, PATIENT)

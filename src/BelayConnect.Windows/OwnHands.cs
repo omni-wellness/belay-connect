@@ -26,6 +26,9 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
     private Helper? _helper;
     private long _next;
     private volatile bool _mayAct;
+    private volatile bool _acting;
+    private int _turn; // Goes up each time leave to act is taken away, so leave given again is not leave for what was seen before.
+    private volatile int _seenIn;
     private volatile bool _over;
 
     public IHands Hands => this;
@@ -34,8 +37,15 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
     public void MayAct(bool allowed)
     {
         _mayAct = allowed;
+        if (!allowed)
+        {
+            Interlocked.Increment(ref _turn);
+            // It may still be on its way to pressing. Ended here, it does not; and if it just has, the step is uncertain.
+            if (_acting) lock (_gate) End();
+            return;
+        }
         // Started before it is needed, so the first step does not wait for it.
-        if (allowed) _ = ReadyAsync();
+        _ = ReadyAsync();
     }
 
     private async Task ReadyAsync()
@@ -54,6 +64,7 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
     {
         if (!_mayAct) throw new ProtocolException("act_not_granted");
         HandsAnswer answer;
+        _seenIn = Volatile.Read(ref _turn);
         try
         {
             answer = await AskAsync(new HandsAsk(Interlocked.Increment(ref _next), window.RootId, maxNodes), LookMs, () => true, ct);
@@ -65,23 +76,32 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
         return answer.Seen ?? throw new ProtocolException(answer.Why ?? "controller_unavailable");
     }
 
-    public Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, CancellationToken ct) =>
-        presence.MineAsync(() => SendAsync(stateId, reference, action, text, ct), sending => sending.Input);
+    public Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, Grounds grounds, CancellationToken ct) =>
+        presence.MineAsync(() => SendAsync(stateId, reference, action, text, grounds, ct), sending => sending.Input);
 
-    private async Task<Sending> SendAsync(string stateId, string reference, string action, string? text, CancellationToken ct)
+    private async Task<Sending> SendAsync(string stateId, string reference, string action, string? text, Grounds grounds, CancellationToken ct)
     {
         var sent = false;
         try
         {
             // Looked at once more in the turn itself: a Stop while another call was being answered stays a Stop.
             var answer = await AskAsync(
-                new HandsAsk(Interlocked.Increment(ref _next), State: stateId, Ref: reference, Action: action, Text: text, DeadlineMs: ActMs), ActMs + 2000,
-                () => sent = _mayAct, ct);
+                new HandsAsk(Interlocked.Increment(ref _next), State: stateId, Ref: reference, Action: action, Text: text, DeadlineMs: ActMs, Grounds: grounds), ActMs + 2000,
+                () =>
+                {
+                    _acting = true; // Before the look at whether it may: whoever takes that away then sees one of the two.
+                    Interlocked.MemoryBarrier();
+                    return sent = _mayAct && Volatile.Read(ref _turn) == _seenIn;
+                }, ct);
             return new Sending(answer.Sent ?? Dispatch.Unknown, answer.Why ?? "not_sent", answer.Input);
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or JsonException or Win32Exception)
         {
             return new Sending(sent ? Dispatch.Unknown : Dispatch.NotSent);
+        }
+        finally
+        {
+            _acting = false;
         }
     }
 

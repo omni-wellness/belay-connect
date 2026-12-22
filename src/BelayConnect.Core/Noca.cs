@@ -267,7 +267,7 @@ public sealed class NocaHands(INoca noca) : IHands
         return grounds;
     }
 
-    public async Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, CancellationToken ct) =>
+    public async Task<Sending> ActAsync(string stateId, string reference, string action, string? text, string requestId, Grounds grounds, CancellationToken ct) =>
         new(await noca.ActAsync(stateId, reference, action, text, requestId, ct));
 
     /// <summary>
