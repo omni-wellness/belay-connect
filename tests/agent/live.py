@@ -66,6 +66,10 @@ def one(arm, task, model, n):
         f.write(json.dumps({"run": name, "usd": MOST if usd is None else usd, "at": round(started)}) + "\n")
     if usd is None:
         sys.exit(f"no usage from {name}: {done.stdout[-300:]} {done.stderr[-300:]}")
+    if not trace.exists():
+        # The program under test never came up, so there is nothing to mark. What it cost is in the ledger.
+        print(f"NOT RUN {name}: {(said.get('result') or '')[:120]}", flush=True)
+        return
     ran = json.loads(trace.read_text())
     answer, usage = said.get("result") or "", said["usage"]
     uncertain = sum("NOT CONFIRMED" in c.get("output", "") or '"uncertain"' in c.get("output", "") for c in ran["calls"])

@@ -34,7 +34,14 @@ Found and fixed there: the service did not start; the tunnel's packet size was n
 wrong scale for programs that ignore display scaling; Windows' own key press when it brings a window forward was taken for a
 person's; and Belay's "started" notification, and its own window, could take the front from the program in use.
 
+## Belay Connect's own hands
+
+See [OWN-HANDS.md](OWN-HANDS.md): what was measured beside NOCA, and what was not measured again after the last changes.
+
 ## Known to fail
+
+**With NOCA, a typed value can be lost or saved unchecked** although the step reads as verified: seen in a current Windows Forms
+program, in 4 of 192 tries. Chosen own hands leave the field first.
 
 **A button whose result cannot be worded in advance,** such as a status that becomes "Saved 10:42 AM by…". The change is
 made, reported uncertain, and changes stop until a person checks.

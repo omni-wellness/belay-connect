@@ -71,6 +71,8 @@ public static class ScreenView
             // Newer programs give a button's words once more, as a label inside it.
             repeats |= Labels.Contains(node.Role) && node.Actions.Count == 0 && parent is { Node.Actions.Count: > 0 }
                 && !string.IsNullOrWhiteSpace(node.Name) && parent.Node.Name?.Trim() == node.Name.Trim();
+            // The arrow of a list and the ends of a slider are how it is worked, not something to press.
+            silent |= node.Role == "button" && parent is { Node.Role: "combobox" or "slider" or "scrollbar" };
             if (silent || repeats)
             {
                 // What is inside an unnamed box belongs to the box around it.

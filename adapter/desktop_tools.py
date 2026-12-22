@@ -21,6 +21,7 @@ import re
 from typing import Any, Callable, Mapping, Sequence
 
 VERBS = ("press", "invoke", "select", "expand", "collapse", "set_text", "set_value")
+LISTS = ("list", "tree", "table", "grid")
 ROWS = ("listitem", "dataitem", "row", "treeitem", "list_item", "cell", "tree_item")
 STATE_AFTER = {"select": "selected", "expand": "expanded", "collapse": "collapsed"}
 #: Told in words that say what to do next. Codes not here are shown as they are.
@@ -89,7 +90,7 @@ class DesktopTools:
         self.tools = [
             _tool("desktop_read", f"Read what {named} shows on the person's computer. Give `find` to get only the rows and controls "
                   "with those words; leave it out to see the whole window. What is under another tab is not shown until you press that tab. "
-                  "[ ] can be typed in, < > can be pressed or chosen.", {
+                  "[ ] can be typed in, < > can be pressed or chosen, and = < > is a list: give the choice as `text`.", {
                       "find": {"type": "string", "description": "One or two words as the program would show them."},
                       "window": {"type": "string", "description": "Only when told there are several."}, **choice}, []),
             _tool("desktop_do", "Do steps in order, each checked on the screen before the next. Put every step you can already see into one "
@@ -238,8 +239,8 @@ class DesktopTools:
         elif proof := self._proofs.get((app, node["name"])):
             readback = dict(proof)
         else:
-            # `row` belongs in `shows`; beside it, it means the same.
-            shows = {**(step.get("shows") or {}), **({"row": step["row"]} if step.get("row") else {})}
+            # These belong in `shows`; beside it, they mean the same.
+            shows = {**{key: step[key] for key in ("row", "asks", "becomes", "gone") if step.get(key)}, **(step.get("shows") or {})}
             readback = {"control": control, "expect": "asks"} if shows.get("asks") else self._shows(shows, node, groups, typed)
             if isinstance(readback, str):
                 return readback
@@ -249,6 +250,11 @@ class DesktopTools:
     def _shows(
         self, shows: Mapping[str, Any], button: Mapping[str, Any], groups: Sequence[str], typed: Sequence[str]
     ) -> dict[str, Any] | str:
+        listed = next((n for n, _ in walk(self._nodes) if n["role"] in LISTS and n.get("name")
+                       and n["name"].strip().casefold() == str(shows.get("control", "")).strip().casefold()), None)
+        if listed and shows.get("becomes") and not shows.get("row"):
+            # What a list becomes is what is added to it.
+            shows = {**shows, "row": shows["becomes"]}
         if shows.get("row"):
             text = shows["row"].strip().removeprefix("- ")
             for value in typed:
@@ -256,8 +262,9 @@ class DesktopTools:
                 text = re.sub(re.escape(value), lambda _, value=value: value, text, flags=re.IGNORECASE)
             shown = list(enumerate(walk(self._nodes)))
             rows = [(i, n, g) for i, (n, g) in shown if n["role"] in ROWS and n.get("name")]
-            empty = next((n["name"] for _, (n, _) in shown if n["role"] == "list" and n.get("name")
-                          and n["name"].strip().casefold() in [str(shows.get(k, "")).strip().casefold() for k in ("in", "control")]), None)
+            lists = [n["name"] for _, (n, _) in shown if n["role"] in LISTS and n.get("name")]
+            asked = [str(shows.get(k, "")).strip().casefold() for k in ("in", "control")]
+            empty = next((name for name in lists if name.strip().casefold() in asked), lists[0] if len(lists) == 1 and not rows else None)
             if empty and not any(g and g[-1] == empty for _, _, g in rows):
                 return {"control": {"role": "list_item", "name": text, "within": empty}, "expect": "exists"}
             if not rows:
@@ -374,9 +381,12 @@ def outline(nodes) -> str:
     lines: list[str] = []
     kinds: list[str] = []
     row_depth = None
-    for node in nodes:
+    nodes = list(nodes)
+    for at, node in enumerate(nodes):
         depth, name, value = node["depth"], (node.get("name") or "").strip(), node.get("value")
         acts, marks = set(node["actions"]) - {"focus"}, [s for s in node["states"] if s not in ("collapsed", "read_only")]
+        if node["role"] == "checkbox":
+            marks = ["ticked" if "checked" in marks else "not ticked", *(m for m in marks if m != "checked")]
         if row_depth is not None and depth > row_depth and not acts:
             cell = name if not value or value == name else f"{name}: {value}" if name else value
             lines[-1] += (" | " if lines[-1].strip() != "-" else " ") + cell
@@ -388,6 +398,8 @@ def outline(nodes) -> str:
             text, kind = f"{name}: {'withheld' if acts else 'private, only the person can use it'}", "field"
         elif node["role"] in ROWS:
             text, kind, row_depth = f"- {name}".rstrip() + note, "row", depth
+        elif node["role"] == "combobox" and "expand" in acts and "set_text" not in acts:
+            text, kind = f"{name} = <{value or ' '}>{note}", "field"
         elif acts & {"set_text", "set_value"}:
             text, kind = f"{name} = [{value or ''}]{note}", "field"
         elif acts:
@@ -395,7 +407,8 @@ def outline(nodes) -> str:
         elif value and value != name:
             text, kind = f"{name}: {value}{note}", "field"
         else:
-            text, kind = f"{name}{note}", "text"
+            bare = node["role"] in LISTS and (at + 1 == len(nodes) or nodes[at + 1]["depth"] <= depth)
+            text, kind = f"{name}{' (empty)' if bare else ''}{note}", "text"
         if kind.startswith("button") and kinds and kinds[-1] == kind:
             lines[-1] += f" {text}"
         else:

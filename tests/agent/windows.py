@@ -16,7 +16,10 @@ class WindowsEndpoint:
         self.socket = socket.create_connection(("127.0.0.1", int(os.environ["BELAY_WINDOWS_PORT"])), timeout=180)
         self.lines = self.socket.makefile("rw", encoding="utf-8", newline="\n")
         self.commands, self.ms = 0, 0.0
-        said = self.ask({"op": "reset", "hands": hands, "program": program})
+        for _ in range(3):  # A busy computer can take longer to start the program than the runner waits.
+            said = self.ask({"op": "reset", "hands": hands, "program": program})
+            if "error" not in said:
+                break
         if "error" in said:
             raise RuntimeError(said)
 
