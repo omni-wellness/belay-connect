@@ -14,7 +14,7 @@ The executor makes every safety check and reads every result itself. What presse
 | Somebody at the computer | Seen by the app before and after | Also just before it acts; its own input is told apart |
 | Pause while it acts | The action goes on | The helper is ended. If it had been told to act, the step is uncertain |
 
-Cal made our own the default on 22 December 2026. An administrator of the computer can still choose NOCA, which stays in the
+Our own became the default on 22 December 2026. An administrator of the computer can still choose NOCA, which stays in the
 installer for that. It is read when the app starts its hands:
 
     reg add "HKLM\SOFTWARE\Belay Connect" /v Hands /t REG_SZ /d noca

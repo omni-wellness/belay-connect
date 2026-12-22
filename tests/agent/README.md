@@ -15,5 +15,5 @@ On the Windows computer, with somebody signed in: `BelayConnect.SideBySide <fold
 
 `showdown.py` and `showdown_server.py` are a test of general ability, in Chrome.
 
-Until 22 December 2026 this measured a made-up record program as well (`tests/BelayConnect.Bench`, in the history). Cal's rule of
-that day allows no imitation of one, so it is gone. What was learnt from it is in the tools.
+Until 22 December 2026 this measured a made-up record program as well (`tests/BelayConnect.Bench`, in the history). Nothing here
+may imitate one any more, so it is gone. What was learnt from it is in the tools.

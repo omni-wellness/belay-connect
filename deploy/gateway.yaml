@@ -18,7 +18,7 @@ Parameters:
   PrivateKeySecretArn: { Type: String, Description: Secrets Manager secret holding the WireGuard private key }
   PeerTokenSecretArn: { Type: String, Description: Secrets Manager secret holding agent_hub_connect_gateway_token }
   ArtifactBucket: { Type: String }
-  ArtifactKey: { Type: String, Description: Key of gateway.tar.gz made by build/package-gateway.sh }
+  ArtifactKey: { Type: String, Description: Key of gateway.tar.gz, made as docs/DEPLOYMENT.md says }
   ArtifactSha256: { Type: String, AllowedPattern: "^[0-9a-f]{64}$" }
   ImageId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>

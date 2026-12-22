@@ -53,9 +53,15 @@ build\package.ps1 -Stage artifacts\stage -Version 0.1.0 -Out artifacts -Sign "/s
 
 ## Licence
 
-The source is open to read, audit and change, and free for noncommercial use, under the
-[PolyForm Noncommercial License 1.0.0](LICENSE.md). It is not an open-source licence as the OSI defines one. Commercial
-use, a paying clinic's included, needs a licence from Omni Wellness. Outside contributions need a signed agreement first, so
-that both licences can go on covering the whole.
+The source is open for anyone to read, check, change and share, for noncommercial purposes, under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+- **Allowed:** personal study, research, security review, hobby projects, and use by charities, schools, public health
+  organizations and government. Copies and changed versions keep these terms.
+- **Not allowed without a licence from Omni Wellness:** selling it, building it into a commercial product or service, or using it
+  in a business, a paying clinic's included.
+
+Because of that second rule it is source-available, not "open source" as the Open Source Initiative defines it. Outside
+contributions need a signed agreement first, so that Omni Wellness can go on licensing the whole both ways.
 
 Not endorsed by NVIDIA or the WireGuard project.

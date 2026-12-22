@@ -20,7 +20,7 @@ public interface ISyntheticProgram
 }
 
 /// <summary>
-/// A plain form with a made-up name and birth date, which Cal agreed to on 22 December 2026 for one thing: to test that nothing
+/// A plain form with a made-up name and birth date, kept for one thing: to test that nothing
 /// is done unless the right person's is open. It imitates no record program. Declared fixture: it stands for a Windows program and for NOCA's
 /// controller in front of it, and answers in the controller's published shapes. No real person, program or vendor.
 /// </summary>

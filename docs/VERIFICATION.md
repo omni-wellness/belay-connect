@@ -2,7 +2,7 @@
 
 | What | How | Result |
 | --- | --- | --- |
-| Endpoint logic, end to end | `BelayConnect.Tests`: real agent, listener, IPC, executor and controller client; synthetic program, controller and Belay | 25 pass. Earlier the same day 19 safety checks were removed one at a time; every removal failed a test |
+| Endpoint logic, end to end | `BelayConnect.Tests`: real agent, listener, IPC, executor and controller client; synthetic program, controller and Belay | 27 pass (22 December). On 21 December 19 safety checks were removed one at a time; every removal failed a test |
 | With Belay's real API and PostgreSQL | API repository, `qa/belay/scenarios/test_belay_connect.py` with `BELAY_CONNECT_SIMULATOR`. Cognito's keys and the tunnel are stand-ins | Pass |
 | **Installed on Windows 11** | One laptop, unsigned build, a made-up program and patient; Belay's real API, the gateway's real files and a real WireGuard tunnel to another computer on the same network | See below |
 | One approved action under replay, reordering and crashes | `formal/belay/ConnectDesktop.tla` | Holds, 760 states |
