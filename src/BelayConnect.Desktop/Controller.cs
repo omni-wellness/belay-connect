@@ -104,7 +104,7 @@ public sealed class Controller : IAsyncDisposable
             if (!run || _hands is not null) return;
             try
             {
-                _hands = OwnChosen()
+                _hands = !NocaChosen()
                     ? new OwnHands(Environment.ProcessPath!, _presence)
                     : new NocaProcess(Path.Combine(AppContext.BaseDirectory, "noca", "computer_controller.exe"), IPAddress.Parse(wanted.Address), Work);
                 var processes = new ProcessInspector();
@@ -120,13 +120,13 @@ public sealed class Controller : IAsyncDisposable
     }
 
     /// <summary>
-    /// NOCA, unless an administrator of this computer has chosen Belay Connect's own hands here (docs/OWN-HANDS.md). Only an
+    /// Belay Connect's own hands, unless an administrator of this computer has chosen NOCA here (docs/OWN-HANDS.md). Only an
     /// administrator can write there. Neither ever stands in for the other within a step: that could do it twice.
     /// </summary>
-    private static bool OwnChosen()
+    private static bool NocaChosen()
     {
         using var settings = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Belay Connect");
-        return settings?.GetValue("Hands") as string == "own";
+        return settings?.GetValue("Hands") as string == "noca";
     }
 
     private void CloseController()

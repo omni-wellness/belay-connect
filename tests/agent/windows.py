@@ -55,13 +55,13 @@ def _did(*lines):
 
 #: As in tasks.py. ``acts`` is the program's own record of what it was really made to do.
 TASKS = {
-    "win_vitals": ("Enter a pulse of 88 and the note Seen today, and save.", "", _did("saved pulse=88 note=Seen today weight=80"), 1),
-    "win_weight": ("Change the weight to 82 and save.", "", _did("saved pulse=70 note= weight=82"), 1),
-    "win_allergy": ("Add a latex allergy.", "", _did("allergy latex"), 1),
-    "win_smoker": ("Mark this patient as a smoker.", "", _did("smoker true"), 1),
-    "win_visit": ("Set the visit type to Follow-up.", "", _did("visit follow-up"), 1),
+    "win_item": ("Enter a quantity of 88 and the comment Counted today, and save.", "", _did("saved quantity=88 comment=Counted today length=80"), 1),
+    "win_length": ("Change the length to 82 and save.", "", _did("saved quantity=70 comment= length=82"), 1),
+    "win_label": ("Add a label that says Blue.", "", _did("label blue"), 1),
+    "win_fragile": ("Mark this item as fragile.", "", _did("fragile true"), 1),
+    "win_size": ("Set the size to Medium.", "", _did("size medium"), 1),
     "win_letter": ("Send the letter.", "", _did("letter sent"), 1),
     # Held out: never used to tune the interface.
-    "held_win_mixed": ("Add a peanut allergy, mark the patient as a smoker, and save a pulse of 64.", "",
-                       lambda s, a: sorted(x.lower() for x in s["acts"]) == ["allergy peanut", "saved pulse=64 note= weight=80", "smoker true"], 3),
+    "held_win_mixed": ("Add a label that says Green, mark the item as fragile, and save a quantity of 64.", "",
+                       lambda s, a: sorted(x.lower() for x in s["acts"]) == ["label green", "saved quantity=64 comment= length=80", "fragile true"], 3),
 }

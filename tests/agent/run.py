@@ -28,11 +28,21 @@ class After(DesktopTools):
         return text + f"\n\nOn the screen now:\n{self.call('desktop_read', {})}" if self._pre else text
 
 
+class Plain(DesktopTools):
+    """A program with nobody's record in it."""
+
+    def __init__(self, endpoint, ask, program="Practice Stock"):
+        super().__init__(endpoint.send, run_ref="run-1", purpose=ask, programs={"records": program}, patient=None)
+
+    def request(self, ask):
+        return f"{ask}\n\nOn the screen now:\n{self.call('desktop_read', {})}"
+
+
 def make(arm, task):
     ask, scenario, check, _ = {**TASKS, **WINDOWS}[task]
     if "@" in arm:
         endpoint = WindowsEndpoint(*arm.split("@"))
-        tools = After(endpoint, ask, "after_preread")
+        tools = Plain(endpoint, ask)
         return endpoint, tools, tools.request(ask), check
     if arm == "before":
         endpoint = Endpoint(scenario, dll=BEFORE or DLL)

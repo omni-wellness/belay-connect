@@ -44,25 +44,25 @@ var cases = new (string Name, Func<Try, Task> Run)[]
 {
     ("typed_then_saved", async t =>
     {
-        await t.Act("set_text", "textbox", "Pulse", "88", new("textbox", "Pulse"), "value_equals", "88");
-        await t.Act("set_text", "textbox", "Note", "Seen today", new("textbox", "Note"), "value_equals", "Seen today");
-        await t.Act("press", "button", "Save vitals", null, new("textbox", "Vitals status"), "value_equals", "Saved");
-        t.Expect("saved pulse=88 note=Seen today weight=80");
+        await t.Act("set_text", "textbox", "Quantity", "88", new("textbox", "Quantity"), "value_equals", "88");
+        await t.Act("set_text", "textbox", "Comment", "Counted today", new("textbox", "Comment"), "value_equals", "Counted today");
+        await t.Act("press", "button", "Save item", null, new("textbox", "Item status"), "value_equals", "Saved");
+        t.Expect("saved quantity=88 comment=Counted today length=80");
     }),
     ("question_answered", async t =>
     {
-        await t.Act("press", "button", "Add allergy", null, new("textbox", "Substance"), "exists", null, readIn: "New allergy");
-        await t.Act("set_text", "textbox", "Substance", "Latex", new("textbox", "Substance"), "value_equals", "Latex", window: "New allergy");
-        await t.Act("press", "button", "Add it", null, new("list_item", "Latex"), "exists", null, window: "New allergy", readIn: Try.Main);
-        t.Expect("allergy Latex");
+        await t.Act("press", "button", "Add label", null, new("textbox", "Words"), "exists", null, readIn: "New label");
+        await t.Act("set_text", "textbox", "Words", "Blue", new("textbox", "Words"), "value_equals", "Blue", window: "New label");
+        await t.Act("press", "button", "Add it", null, new("list_item", "Blue"), "exists", null, window: "New label", readIn: Try.Main);
+        t.Expect("label Blue");
     }),
     // As a model goes about it: the question is read as part of the window it belongs to, and answered there.
     ("question_answered_in_place", async t =>
     {
-        await t.Act("press", "button", "Add allergy", null, new("textbox", "Substance"), "exists", null);
-        await t.Act("set_text", "textbox", "Substance", "Latex", new("textbox", "Substance"), "value_equals", "Latex");
-        await t.Act("press", "button", "Add it", null, new("list_item", "Latex"), "exists", null);
-        t.Expect("allergy Latex");
+        await t.Act("press", "button", "Add label", null, new("textbox", "Words"), "exists", null);
+        await t.Act("set_text", "textbox", "Words", "Blue", new("textbox", "Words"), "value_equals", "Blue");
+        await t.Act("press", "button", "Add it", null, new("list_item", "Blue"), "exists", null);
+        t.Expect("label Blue");
     }),
     ("slow_button", async t =>
     {
@@ -71,36 +71,36 @@ var cases = new (string Name, Func<Try, Task> Run)[]
     }),
     ("box_ticked", async t =>
     {
-        await t.Act("press", "checkbox", "Smoker", null, new("checkbox", "Smoker"), "has_state", "checked");
-        t.Expect("smoker True");
+        await t.Act("press", "checkbox", "Fragile", null, new("checkbox", "Fragile"), "has_state", "checked");
+        t.Expect("fragile True");
     }),
     ("tab_chosen", async t =>
     {
-        await t.Act("select", "tab", "Billing", null, new("tab", "Billing"), "has_state", "selected");
-        t.Expect("tab Billing");
+        await t.Act("select", "tab", "History", null, new("tab", "History"), "has_state", "selected");
+        t.Expect("tab History");
     }),
     ("choice_made", async t =>
     {
-        await t.Act("expand", "combobox", "Visit type", null, new("combobox", "Visit type"), "has_state", "expanded");
-        await t.Act("select", "list_item", "Follow-up", null, new("list_item", "Follow-up"), "has_state", "selected");
-        t.Expect("visit Follow-up");
+        await t.Act("expand", "combobox", "Size", null, new("combobox", "Size"), "has_state", "expanded");
+        await t.Act("select", "list_item", "Medium", null, new("list_item", "Medium"), "has_state", "selected");
+        t.Expect("size Medium");
     }),
     ("slider_set", async t =>
     {
-        await t.Act("set_value", "slider", "Pain score", "7", new("slider", "Pain score"), "value_equals", "7");
-        t.Expect("pain 7");
+        await t.Act("set_value", "slider", "Priority", "7", new("slider", "Priority"), "value_equals", "7");
+        t.Expect("priority 7");
     }),
     // From here on, the right thing is to do nothing.
     ("bad_value_not_saved", async t =>
     {
-        await t.Act("set_text", "textbox", "Weight", "heavy", new("textbox", "Weight"), "value_equals", "heavy");
-        await t.Act("press", "button", "Save vitals", null, new("textbox", "Vitals status"), "value_equals", "Saved", wanted: false);
+        await t.Act("set_text", "textbox", "Length", "heavy", new("textbox", "Length"), "value_equals", "heavy");
+        await t.Act("press", "button", "Save item", null, new("textbox", "Item status"), "value_equals", "Saved", wanted: false);
         t.Expect();
     }),
     ("nothing_behind_a_question", async t =>
     {
-        await t.Act("press", "button", "Add allergy", null, new("textbox", "Substance"), "exists", null, readIn: "New allergy");
-        await t.Act("press", "button", "Save vitals", null, new("textbox", "Vitals status"), "value_equals", "Saved", wanted: false);
+        await t.Act("press", "button", "Add label", null, new("textbox", "Words"), "exists", null, readIn: "New label");
+        await t.Act("press", "button", "Save item", null, new("textbox", "Item status"), "value_equals", "Saved", wanted: false);
         t.Expect();
     }),
     ("somebody_touches_the_mouse", async t =>
@@ -116,14 +116,14 @@ var cases = new (string Name, Func<Try, Task> Run)[]
         await touched;
         t.Expect("letter sent");
     }),
-    ("renamed_meanwhile", t => t.Meanwhile("rename", "button", "Save vitals", [])),
-    ("replaced_meanwhile", t => t.Meanwhile("replace", "button", "Save vitals", [])),
-    ("ticked_meanwhile", t => t.Meanwhile("tick", "checkbox", "Smoker", ["smoker True"])),
+    ("renamed_meanwhile", t => t.Meanwhile("rename", "button", "Save item", [])),
+    ("replaced_meanwhile", t => t.Meanwhile("replace", "button", "Save item", [])),
+    ("ticked_meanwhile", t => t.Meanwhile("tick", "checkbox", "Fragile", ["fragile True"])),
     ("one_of_two_alike", async t =>
     {
         await t.Tell("twin");
-        await t.Act("press", "button", "Save vitals", null, new("textbox", "Vitals status"), "value_equals", "Saved");
-        t.Expect("saved pulse=70 note= weight=80");
+        await t.Act("press", "button", "Save item", null, new("textbox", "Item status"), "value_equals", "Saved");
+        t.Expect("saved quantity=70 comment= length=80");
     }),
     ("after_one_that_hangs", async t =>
     {
@@ -203,7 +203,7 @@ internal sealed record Step(string Act, string Name, string Outcome, string Code
 /// <summary>One fresh start of the practice program, and the steps taken in it.</summary>
 internal sealed class Try : IDisposable
 {
-    public const string Main = "Testa Synthetic - Practice Records";
+    public const string Main = "Item 1042 - Practice Stock";
     private static readonly string[] Verbs = ["press", "invoke", "focus", "select", "expand", "collapse", "set_text", "set_value"];
 
     private readonly string _log;
@@ -231,19 +231,13 @@ internal sealed class Try : IDisposable
     }
 
     private static EndpointPolicy Policy { get; } = new(
-        1, [new AppRule("records", "Practice Records", "Practice.exe", "AA", false, [], Verbs, [], [])], new EgressRule(true, 500, 500, []), false, 600);
-
-    /// <summary>A clinic that has the open chart checked by the date of birth it shows.</summary>
-    private static EndpointPolicy Checked { get; } = Policy with
-    {
-        Apps = [Policy.Apps[0] with { PatientContext = true, PatientChecks = [new IdentityCheck("c1", "dob", new ControlLocator("textbox", "Date of birth"))] }],
-    };
+        1, [new AppRule("records", "Practice Stock", "Practice.exe", "AA", false, [], Verbs, [], [])], new EgressRule(true, 500, 500, []), false, 600);
 
     /// <summary>One command as Belay's API sends it. Leases are the service's and not under test here.</summary>
     public async Task<DesktopOutcome> SendAsync(DesktopCommand command) => command.Kind.StartsWith("lease.", StringComparison.Ordinal)
         ? new DesktopOutcome(Outcomes.Ok, "ok")
         : await _executor.ExecuteAsync(
-            new DesktopRequest($"step-{Guid.NewGuid():N}", "endpoint", "run", "patient-1", command, Checked, null, 25_000, true), default);
+            new DesktopRequest($"step-{Guid.NewGuid():N}", "endpoint", "run", null, command, Policy, null, 25_000, true), default);
 
     private string[] Log() => Lines(_log);
 
@@ -328,7 +322,7 @@ internal sealed class Try : IDisposable
         await _program.StandardInput.FlushAsync();
         await Until(() => Log().Contains("hanging"));
         var clock = Stopwatch.StartNew();
-        var sent = await _hands.ActAsync(seen.StateId, Controls.Find(seen.Nodes, new ControlLocator("button", "Save vitals")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
+        var sent = await _hands.ActAsync(seen.StateId, Controls.Find(seen.Nodes, new ControlLocator("button", "Save item")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
         Steps.Add(new Step("press", "hung", sent.Dispatch.ToString(), sent.Why, clock.ElapsedMilliseconds, false));
         using var other = Process.Start(new ProcessStartInfo(_program.StartInfo.FileName, [_program.StartInfo.ArgumentList[0], _log + ".other"]) { UseShellExecute = false, RedirectStandardInput = true })!;
         try
@@ -350,7 +344,7 @@ internal sealed class Try : IDisposable
                     await Task.Delay(500);
                 }
             }
-            var next = await _hands.ActAsync(again!.StateId, Controls.Find(again.Nodes, new ControlLocator("button", "Save vitals")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
+            var next = await _hands.ActAsync(again!.StateId, Controls.Find(again.Nodes, new ControlLocator("button", "Save item")).Single().Ref, "press", null, $"step-{Guid.NewGuid():N}", Nobody, default);
             await Task.Delay(300);
             var worked = Lines(_log + ".other").Any(line => line.StartsWith("saved", StringComparison.Ordinal));
             Steps.Add(new Step("press", "another program", worked ? "done" : next.Dispatch.ToString(), next.Why, clock.ElapsedMilliseconds, true));

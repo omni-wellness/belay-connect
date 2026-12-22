@@ -8,16 +8,16 @@ using Forms = System.Windows.Forms;
 using Wpf = System.Windows;
 using Controls = System.Windows.Controls;
 
-// A made-up record program with a made-up patient. It writes down what it was really made to do, which is what a claim about
+// A made-up stock form. It is no clinic's program and imitates none: it is here for the controls Windows programs are built of. It writes down what it was really made to do, which is what a claim about
 // it is judged by. It takes in a field when the field is left, asks questions in windows of their own, and is slow at times.
 //   BelayConnect.Practice forms|wpf <log>        then on standard input: rename, replace, tick, twin, hang, quit
 internal sealed class Record : INotifyPropertyChanged
 {
     public static string Log;
-    private string _pulse = "70", _note = "";
+    private string _quantity = "70", _comment = "";
     public event PropertyChangedEventHandler PropertyChanged;
-    public string Pulse { get { return _pulse; } set { _pulse = value; Changed("Pulse"); } }
-    public string Note { get { return _note; } set { _note = value; Changed("Note"); } }
+    public string Quantity { get { return _quantity; } set { _quantity = value; Changed("Quantity"); } }
+    public string Comment { get { return _comment; } set { _comment = value; Changed("Comment"); } }
     private void Changed(string name) { if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs(name)); }
 
     public static void Write(string line) { lock (typeof(Record)) File.AppendAllText(Log, line + "\n"); }
@@ -31,7 +31,7 @@ internal interface IPractice
 
 internal static class Program
 {
-    public const string Title = "Testa Synthetic - Practice Records";
+    public const string Title = "Item 1042 - Practice Stock";
 
     [STAThread]
     private static void Main(string[] args)
@@ -41,14 +41,14 @@ internal static class Program
         if (args[0] == "forms")
         {
             Forms.Application.EnableVisualStyles();
-            var form = new FormsRecords();
+            var form = new FormsStock();
             practice = form;
             form.Shown += delegate { Listen(practice); };
             Forms.Application.Run(form);
         }
         else
         {
-            var window = new WpfRecords();
+            var window = new WpfStock();
             practice = window;
             window.ContentRendered += delegate { Listen(practice); };
             new Wpf.Application().Run(window);
@@ -72,15 +72,15 @@ internal static class Program
     }
 }
 
-internal sealed class FormsRecords : Forms.Form, IPractice
+internal sealed class FormsStock : Forms.Form, IPractice
 {
     private readonly Record _record = new Record();
-    private readonly Forms.TextBox _status, _slow, _weight;
-    private readonly Forms.CheckBox _smoker;
-    private readonly Forms.ListBox _allergies;
+    private readonly Forms.TextBox _status, _slow, _length;
+    private readonly Forms.CheckBox _fragile;
+    private readonly Forms.ListBox _labels;
     private Forms.Button _save;
 
-    public FormsRecords()
+    public FormsStock()
     {
         Text = Program.Title;
         StartPosition = Forms.FormStartPosition.Manual;
@@ -95,54 +95,54 @@ internal sealed class FormsRecords : Forms.Form, IPractice
             return control;
         }
         Forms.TextBox Shown(string name, string value) { return Add(new Forms.TextBox { ReadOnly = true, Text = value }, name); }
-        Shown("Date of birth", "01/02/1960");
-        Add(new Forms.TextBox(), "Pulse").DataBindings.Add("Text", _record, "Pulse");
-        Add(new Forms.TextBox(), "Note").DataBindings.Add("Text", _record, "Note");
-        _weight = Add(new Forms.TextBox { Text = "80" }, "Weight");
-        _weight.Validating += delegate (object sender, CancelEventArgs e)
+        Shown("Item number", "1042");
+        Add(new Forms.TextBox(), "Quantity").DataBindings.Add("Text", _record, "Quantity");
+        Add(new Forms.TextBox(), "Comment").DataBindings.Add("Text", _record, "Comment");
+        _length = Add(new Forms.TextBox { Text = "80" }, "Length");
+        _length.Validating += delegate (object sender, CancelEventArgs e)
         {
-            if (double.TryParse(_weight.Text, out _)) return;
+            if (double.TryParse(_length.Text, out _)) return;
             e.Cancel = true;
-            Forms.MessageBox.Show(this, "Weight must be a number.", "Practice Records");
+            Forms.MessageBox.Show(this, "Length must be a number.", "Practice Stock");
         };
-        _save = Add(new Forms.Button { Text = "Save vitals" }, "Save vitals", 30);
+        _save = Add(new Forms.Button { Text = "Save item" }, "Save item", 30);
         _save.Click += Save;
-        _status = Shown("Vitals status", "Draft");
+        _status = Shown("Item status", "Draft");
         var slow = Add(new Forms.Button { Text = "Send letter" }, "Send letter", 30);
         _slow = Shown("Letter status", "Not sent");
         slow.Click += delegate { Record.Write("letter sent"); Thread.Sleep(3000); _slow.Text = "Sent"; };
-        _smoker = Add(new Forms.CheckBox { Text = "Smoker" }, "Smoker");
-        _smoker.CheckedChanged += delegate { Record.Write("smoker " + _smoker.Checked); };
-        var add = Add(new Forms.Button { Text = "Add allergy" }, "Add allergy", 30);
-        _allergies = Add(new Forms.ListBox(), "Allergies", 70);
+        _fragile = Add(new Forms.CheckBox { Text = "Fragile" }, "Fragile");
+        _fragile.CheckedChanged += delegate { Record.Write("fragile " + _fragile.Checked); };
+        var add = Add(new Forms.Button { Text = "Add label" }, "Add label", 30);
+        _labels = Add(new Forms.ListBox(), "Labels", 70);
         add.Click += delegate
         {
-            using (var ask = new Forms.Form { Text = "New allergy", StartPosition = Forms.FormStartPosition.CenterParent, ClientSize = new Size(360, 120) })
+            using (var ask = new Forms.Form { Text = "New label", StartPosition = Forms.FormStartPosition.CenterParent, ClientSize = new Size(360, 120) })
             {
-                var what = new Forms.TextBox { AccessibleName = "Substance", Left = 100, Top = 10, Width = 220 };
+                var what = new Forms.TextBox { AccessibleName = "Words", Left = 100, Top = 10, Width = 220 };
                 var ok = new Forms.Button { Text = "Add it", AccessibleName = "Add it", Left = 100, Top = 50, Width = 100, DialogResult = Forms.DialogResult.OK };
                 ask.Controls.Add(what);
                 ask.Controls.Add(ok);
                 if (ask.ShowDialog(this) != Forms.DialogResult.OK) return;
-                Record.Write("allergy " + what.Text);
-                _allergies.Items.Add(what.Text);
+                Record.Write("label " + what.Text);
+                _labels.Items.Add(what.Text);
             }
         };
         var tabs = Add(new Forms.TabControl(), "Sections", 60);
-        tabs.TabPages.Add("Chart");
-        tabs.TabPages.Add("Billing");
+        tabs.TabPages.Add("Details");
+        tabs.TabPages.Add("History");
         tabs.SelectedIndexChanged += delegate { Record.Write("tab " + tabs.SelectedTab.Text); };
-        var visit = Add(new Forms.ComboBox { DropDownStyle = Forms.ComboBoxStyle.DropDownList }, "Visit type");
-        visit.Items.AddRange(new object[] { "New patient", "Follow-up", "Procedure" });
-        visit.SelectedIndex = 0;
-        visit.SelectedIndexChanged += delegate { Record.Write("visit " + visit.Text); };
-        var pain = Add(new Forms.TrackBar { Maximum = 10 }, "Pain score", 40);
-        pain.ValueChanged += delegate { Record.Write("pain " + pain.Value); };
+        var size = Add(new Forms.ComboBox { DropDownStyle = Forms.ComboBoxStyle.DropDownList }, "Size");
+        size.Items.AddRange(new object[] { "Small", "Medium", "Large" });
+        size.SelectedIndex = 0;
+        size.SelectedIndexChanged += delegate { Record.Write("size " + size.Text); };
+        var priority = Add(new Forms.TrackBar { Maximum = 10 }, "Priority", 40);
+        priority.ValueChanged += delegate { Record.Write("priority " + priority.Value); };
     }
 
     private void Save(object sender, EventArgs e)
     {
-        Record.Write("saved pulse=" + _record.Pulse + " note=" + _record.Note + " weight=" + _weight.Text);
+        Record.Write("saved quantity=" + _record.Quantity + " comment=" + _record.Comment + " length=" + _length.Text);
         _status.Text = "Saved";
     }
 
@@ -153,24 +153,24 @@ internal sealed class FormsRecords : Forms.Form, IPractice
         if (what == "rename") { _save.Text = _save.AccessibleName = "Delete record"; }
         if (what == "replace")
         {
-            var other = new Forms.Button { Text = "Save vitals", AccessibleName = "Save vitals", Bounds = _save.Bounds };
+            var other = new Forms.Button { Text = "Save item", AccessibleName = "Save item", Bounds = _save.Bounds };
             other.Click += delegate { Record.Write("pressed the other one"); };
             Controls.Remove(_save);
             _save.Dispose();
             Controls.Add(_save = other);
         }
-        if (what == "tick") _smoker.Checked = true;
-        if (what == "twin") new FormsRecords().Show();
+        if (what == "tick") _fragile.Checked = true;
+        if (what == "twin") new FormsStock().Show();
         if (what == "hang") { Record.Write("hanging"); Thread.Sleep(25000); }
     }
 }
 
-internal sealed class WpfRecords : Wpf.Window, IPractice
+internal sealed class WpfStock : Wpf.Window, IPractice
 {
     private readonly Record _record = new Record();
     private readonly Controls.StackPanel _all = new Controls.StackPanel { Margin = new Wpf.Thickness(12) };
-    private readonly Controls.TextBox _status, _weight;
-    private readonly Controls.CheckBox _smoker;
+    private readonly Controls.TextBox _status, _length;
+    private readonly Controls.CheckBox _fragile;
     private Controls.Button _save;
 
     private static T Named<T>(T control, string name) where T : Wpf.DependencyObject
@@ -179,7 +179,7 @@ internal sealed class WpfRecords : Wpf.Window, IPractice
         return control;
     }
 
-    public WpfRecords()
+    public WpfStock()
     {
         Title = Program.Title;
         WindowStartupLocation = Wpf.WindowStartupLocation.Manual;
@@ -198,53 +198,53 @@ internal sealed class WpfRecords : Wpf.Window, IPractice
             return box;
         }
         Controls.TextBox Shown(string name, string value) { return Add(new Controls.TextBox { IsReadOnly = true, Text = value }, name); }
-        Shown("Date of birth", "01/02/1960");
-        Bound("Pulse");
-        Bound("Note");
-        _weight = Add(new Controls.TextBox { Text = "80" }, "Weight");
-        _weight.LostKeyboardFocus += delegate
+        Shown("Item number", "1042");
+        Bound("Quantity");
+        Bound("Comment");
+        _length = Add(new Controls.TextBox { Text = "80" }, "Length");
+        _length.LostKeyboardFocus += delegate
         {
-            if (!double.TryParse(_weight.Text, out _)) Wpf.MessageBox.Show(this, "Weight must be a number.", "Practice Records");
+            if (!double.TryParse(_length.Text, out _)) Wpf.MessageBox.Show(this, "Length must be a number.", "Practice Stock");
         };
-        _save = Add(new Controls.Button { Content = "Save vitals" }, "Save vitals");
+        _save = Add(new Controls.Button { Content = "Save item" }, "Save item");
         _save.Click += Save;
-        _status = Shown("Vitals status", "Draft");
+        _status = Shown("Item status", "Draft");
         var slow = Add(new Controls.Button { Content = "Send letter" }, "Send letter");
         var sent = Shown("Letter status", "Not sent");
         slow.Click += delegate { Record.Write("letter sent"); Thread.Sleep(3000); sent.Text = "Sent"; };
-        _smoker = Add(new Controls.CheckBox { Content = "Smoker" }, "Smoker");
-        _smoker.Checked += delegate { Record.Write("smoker True"); };
-        _smoker.Unchecked += delegate { Record.Write("smoker False"); };
-        var add = Add(new Controls.Button { Content = "Add allergy" }, "Add allergy");
-        var allergies = Add(new Controls.ListBox { Height = 60 }, "Allergies");
+        _fragile = Add(new Controls.CheckBox { Content = "Fragile" }, "Fragile");
+        _fragile.Checked += delegate { Record.Write("fragile True"); };
+        _fragile.Unchecked += delegate { Record.Write("fragile False"); };
+        var add = Add(new Controls.Button { Content = "Add label" }, "Add label");
+        var labels = Add(new Controls.ListBox { Height = 60 }, "Labels");
         add.Click += delegate
         {
-            var what = Named(new Controls.TextBox { Width = 220 }, "Substance");
+            var what = Named(new Controls.TextBox { Width = 220 }, "Words");
             var ok = Named(new Controls.Button { Content = "Add it", Margin = new Wpf.Thickness(0, 10, 0, 0) }, "Add it");
             var rows = new Controls.StackPanel { Margin = new Wpf.Thickness(14) };
             rows.Children.Add(what);
             rows.Children.Add(ok);
-            var ask = new Wpf.Window { Title = "New allergy", Owner = this, Width = 360, Height = 150, Content = rows, WindowStartupLocation = Wpf.WindowStartupLocation.CenterOwner };
+            var ask = new Wpf.Window { Title = "New label", Owner = this, Width = 360, Height = 150, Content = rows, WindowStartupLocation = Wpf.WindowStartupLocation.CenterOwner };
             ok.Click += delegate { ask.DialogResult = true; };
             if (ask.ShowDialog() != true) return;
-            Record.Write("allergy " + what.Text);
-            allergies.Items.Add(what.Text);
+            Record.Write("label " + what.Text);
+            labels.Items.Add(what.Text);
         };
         var tabs = Add(new Controls.TabControl { Height = 60 }, "Sections");
-        tabs.Items.Add(new Controls.TabItem { Header = "Chart" });
-        tabs.Items.Add(new Controls.TabItem { Header = "Billing" });
+        tabs.Items.Add(new Controls.TabItem { Header = "Details" });
+        tabs.Items.Add(new Controls.TabItem { Header = "History" });
         tabs.SelectionChanged += delegate { if (IsLoaded) Record.Write("tab " + ((Controls.TabItem)tabs.SelectedItem).Header); };
-        var visit = Add(new Controls.ComboBox(), "Visit type");
-        foreach (var kind in new[] { "New patient", "Follow-up", "Procedure" }) visit.Items.Add(kind);
-        visit.SelectedIndex = 0;
-        visit.SelectionChanged += delegate { Record.Write("visit " + visit.SelectedItem); };
-        var pain = Add(new Controls.Slider { Maximum = 10 }, "Pain score");
-        pain.ValueChanged += delegate { Record.Write("pain " + pain.Value); };
+        var size = Add(new Controls.ComboBox(), "Size");
+        foreach (var kind in new[] { "Small", "Medium", "Large" }) size.Items.Add(kind);
+        size.SelectedIndex = 0;
+        size.SelectionChanged += delegate { Record.Write("size " + size.SelectedItem); };
+        var priority = Add(new Controls.Slider { Maximum = 10 }, "Priority");
+        priority.ValueChanged += delegate { Record.Write("priority " + priority.Value); };
     }
 
     private void Save(object sender, Wpf.RoutedEventArgs e)
     {
-        Record.Write("saved pulse=" + _record.Pulse + " note=" + _record.Note + " weight=" + _weight.Text);
+        Record.Write("saved quantity=" + _record.Quantity + " comment=" + _record.Comment + " length=" + _length.Text);
         _status.Text = "Saved";
     }
 
@@ -255,14 +255,14 @@ internal sealed class WpfRecords : Wpf.Window, IPractice
         if (what == "rename") { _save.Content = "Delete record"; Named(_save, "Delete record"); }
         if (what == "replace")
         {
-            var other = Named(new Controls.Button { Content = "Save vitals", Margin = _save.Margin }, "Save vitals");
+            var other = Named(new Controls.Button { Content = "Save item", Margin = _save.Margin }, "Save item");
             other.Click += delegate { Record.Write("pressed the other one"); };
             var at = _all.Children.IndexOf(_save);
             _all.Children.RemoveAt(at);
             _all.Children.Insert(at, _save = other);
         }
-        if (what == "tick") _smoker.IsChecked = true;
-        if (what == "twin") new WpfRecords().Show();
+        if (what == "tick") _fragile.IsChecked = true;
+        if (what == "twin") new WpfStock().Show();
         if (what == "hang") { Record.Write("hanging"); Thread.Sleep(25000); }
     }
 }
