@@ -111,7 +111,8 @@ public sealed class NocaClient(HttpClient http, Func<string> observeToken, Func<
             data = await CallAsync(HttpMethod.Post, "/actions", new JsonObject
             {
                 ["state_id"] = stateId, ["idempotency_key"] = idempotencyKey, ["deadline_ms"] = 10_000,
-                ["actions"] = new JsonArray(step),
+                // What came of it is read by our own reader: the controller need not read the whole window again.
+                ["successor"] = false, ["actions"] = new JsonArray(step),
             }, token, ct);
         }
         catch (NocaRefused e)

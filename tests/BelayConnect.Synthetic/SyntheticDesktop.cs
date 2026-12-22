@@ -184,8 +184,8 @@ public sealed class SyntheticNoca : IAsyncDisposable
         app.MapPost("/actions", async (HttpContext http) =>
         {
             var body = await JsonNode.ParseAsync(http.Request.Body);
-            // The controller captures the window again after it acts.
-            await WalkAsync(ehr);
+            // The controller reads the window again after it acts, unless it is asked not to.
+            if (body?["successor"]?.GetValue<bool>() ?? true) await WalkAsync(ehr);
             return Guard(http, principal =>
             {
                 if (principal != ActToken) return Refuse(403, "scope_required");

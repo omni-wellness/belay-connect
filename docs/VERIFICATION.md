@@ -23,7 +23,9 @@
 | Changes, checked against the program's own log | Verified, in 1.5 to 3 s when idle and up to 10 s with both computers busy |
 | Modes | Submit left to a person in Auto (no submit), done in Auto (no Rx). Refill and signature refused in both |
 | Wrong patient open | Read and write refused |
-| Live view | A person signed the note from it. 5 to 8 pictures a second on a local network. Password and Windows key refused |
+| Live view | A person signed the note from it. Password and Windows key refused |
+| Live view, pictures alone (synthetic window, 1200 x 800) | A change is in a picture after 42 to 50 ms; it was 420 to 450 ms when the program had to paint itself for each. Another program on top never shows; places match after a resize; a blocked title gives none |
+| Controller (NOCA `belay.2`) | 20 of 20 fields set. About 0.9 s less per action without its second reading. Nothing left in the temporary folder |
 | Somebody at the computer | Ends a remote person's control and Belay's work at once; 18 of 18 changes verified after "Let Belay continue" |
 | Stop | Tunnel, rules and controller gone; still stopped after the service restarts |
 | The tray app killed | The controller goes with it |
@@ -42,7 +44,10 @@ made, reported uncertain, and changes stop until a person checks.
 - **Locking, signing out, sleep and fast user switching.** Written and tested without Windows; not done on the laptop.
 - **Updating itself.** There is no release key or signing certificate, so no update can be offered.
 - **Any real clinical program,** and how it names its controls. **Windows 10.** Remote desktop sessions are not supported.
-- **Another program's window over the allowed one** in the live view, and large windows on Windows.
+- **The live view on Windows 10,** which has no way to capture without a coloured frame: the program paints itself there, as
+  before. A screen that has turned itself off, and programs that ignore display scaling, with the new capture.
+- **A protected window in front,** such as Task Manager started by an administrator. Windows does not let Belay Connect bring
+  the clinic's program forward past it.
 - **Inside a live Hermes turn.** Model runs used the tools directly, not the Hermes loop or a workspace image.
 - **`deploy/gateway.yaml`.** Written, never created. The live view has not been used across the internet.
 - **A signed build,** and Smart App Control, which was off on the laptop.

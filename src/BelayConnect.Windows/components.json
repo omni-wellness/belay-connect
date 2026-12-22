@@ -8,14 +8,14 @@
     "license_member": "wireguard-nt/LICENSE.txt"
   },
   "noca": {
-    "version": "0.0.1-belay.1",
-    "url": "https://github.com/omni-wellness/NOCA/releases/download/belay.1/noca-controllers-windows-belay.1.zip",
-    "archive_sha256": "a9249e53eaacdc1c796e1887fa9a4ed7a6e2751a704b0a302f842d955199315d",
+    "version": "0.0.1-belay.2",
+    "url": "https://github.com/omni-wellness/NOCA/releases/download/belay.2/noca-controllers-windows-belay.2.zip",
+    "archive_sha256": "bb2a0e46fd92a371abbf679f8e5e70d8ce7db8d34965bb82d6fc9e2700f644bf",
     "repository": "omni-wellness/NOCA",
     "workflow": ".github/workflows/build-controllers.yml",
-    "source_commit": "d704dfa5022beb9f837f472012817e4014e2ddc9",
+    "source_commit": "f24649785409a5b772c46d3acd66e7fcd042c2c6",
     "member": "computer_controller.exe",
-    "sha256": "1f67d6c1db4840372d5e90ff3a9782d9e4ae8564de8f5ef203ea4e298e821481",
+    "sha256": "8c118cdac0ac45824f535d3140de023f372507d753d43eb9c264fb0388e1bb83",
     "license_member": "LICENSE"
   }
 }

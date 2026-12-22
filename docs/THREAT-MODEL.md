@@ -28,7 +28,7 @@ computer, and whatever a command says about itself.
 | **The wrong control** | Exact name, exactly one match, whole window read | `Flows.Nothing_reaches…` |
 | **The model signs, prescribes or goes further than the person allowed** | The person's autonomy mode, applied by the computer to the control itself; signatures and prescriptions are never Belay's | `Flows.Each_mode…`, `test_belay_connect.py`, on Windows |
 | **A model poses as the person** in the live view | Pictures and input need a grant the API makes only on the signed-in owner's own request; the workspace's channel cannot reach those routes | `Flows.A_person_watches…`, `test_belay_connect.py` |
-| **The live view shows something else,** or input lands elsewhere | Each window of the allowed program draws itself; a click must land on that program, and keys that lead out of it are refused | On Windows; overlap is for the review |
+| **The live view shows something else,** or input lands elsewhere | Each window of the allowed program is pictured by itself; a click must land on that program, and keys that lead out of it are refused | On Windows, another program's window on top included; transparent windows are for the review |
 | A change is assumed | Readback by this app's own reading, not the controller's; "uncertain" stops everything until a person checks | `Flows.An_unproved…` |
 | **A person and Belay act at once** | Any input holds the run; only that person resumes it | `Flows.A_person…` |
 | Belay works on a locked or empty computer | Locking ends the lease; the controller is ended too | `Flows.A_person…` |

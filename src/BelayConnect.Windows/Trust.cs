@@ -45,13 +45,17 @@ public static class Authenticode
 
 public sealed class ProcessInspector : IProcessInspector
 {
+    // A process never changes session. Asking Process for it lists every process on the computer, about 7 ms each time.
+    private static readonly int OwnSession =
+        Native.ProcessIdToSessionId(Environment.ProcessId, out var session) ? session : throw new Win32Exception(Marshal.GetLastPInvokeError());
+
     private readonly ConcurrentDictionary<(string Path, DateTime Written, long Length), string?> _publishers = new();
 
     public ProcessIdentity? Identify(int processId)
     {
         using var process = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, processId);
         if (process.IsInvalid || PathOf(process) is not { } path) return null;
-        if (!Native.ProcessIdToSessionId(processId, out var session) || session != System.Diagnostics.Process.GetCurrentProcess().SessionId) return null;
+        if (!Native.ProcessIdToSessionId(processId, out var session) || session != OwnSession) return null;
         if (!Native.OpenProcessToken(process, 0x0008, out var token)) return null;
         using (token)
         {

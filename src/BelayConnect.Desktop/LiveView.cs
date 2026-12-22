@@ -10,8 +10,7 @@ using BelayConnect.Windows;
 namespace BelayConnect.Desktop;
 
 /// <summary>
-/// What a signed-in person of the clinic sees and does from Belay. Each window of the allowed program draws itself into the
-/// picture, so nothing else on the screen can be in it, whatever overlaps. Input goes only where that same program is, and
+/// What a signed-in person of the clinic sees and does from Belay. Each window of the allowed program is pictured by itself, so nothing else on the screen can be in it, whatever overlaps. Input goes only where that same program is, and
 /// never into a sign-in field. This is the only code here that can press a key or a mouse button, and nothing a model
 /// sends reaches it: the service passes on only what a person's own grant came with.
 /// </summary>
@@ -28,9 +27,13 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
 
     private readonly Lock _gate = new();
     private readonly List<Shot> _shots = [];
+    private readonly WindowCapture _capture = new();
+    private (string Of, byte[] Jpeg, int Width, int Height)? _last;
     private long _next;
 
     [LibraryImport("user32.dll")] private static partial int PrintWindow(nint window, nint canvas, uint flags);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmGetWindowAttribute(nint window, int attribute, out Edges value, int size);
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", StringMarshalling = StringMarshalling.Utf16)] private static partial int GetClassName(nint window, [Out] char[] name, int most);
     [LibraryImport("user32.dll")] private static partial uint GetDpiForWindow(nint window);
     [LibraryImport("user32.dll")] private static partial nint MonitorFromWindow(nint window, uint nearest);
     [LibraryImport("shcore.dll")] private static partial int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
@@ -43,6 +46,12 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
     private struct Spot
     {
         public int X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Edges
+    {
+        public int Left, Top, Right, Bottom;
     }
 
     [StructLayout(LayoutKind.Explicit, Size = 40)]
@@ -58,9 +67,18 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         [FieldOffset(12)] public uint KeyFlags;
     }
 
-    /// <summary>The program's windows, back in the order they are in, without any whose title somebody has blocked.</summary>
-    private static List<TopWindow> Of(int process, long started, EndpointPolicy policy) =>
-        TopWindows.All().FindAll(window => window.ProcessId == process && window.Started == started && !Blocks.HasWords(policy, TopWindows.Title(window.Handle)));
+    /// <summary>
+    /// The program's windows, back in the order they are in, without any whose title somebody has blocked. The shadow of a menu
+    /// is a window too, with nothing in it but black.
+    /// </summary>
+    private static List<TopWindow> Of(int process, long started, EndpointPolicy policy) => TopWindows.All().FindAll(window =>
+        window.ProcessId == process && window.Started == started && !Blocks.HasWords(policy, TopWindows.Title(window.Handle)) && !IsShadow(window.Handle));
+
+    private static bool IsShadow(nint window)
+    {
+        var name = new char[64];
+        return new string(name, 0, Math.Max(0, GetClassName(window, name, name.Length))) == "SysShadow";
+    }
 
     private bool Allowed(int process, EndpointPolicy policy) =>
         processes.Identify(process) is { PublisherThumbprint: { } publisher, Elevated: false } identity
@@ -77,28 +95,34 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         var (left, top) = (windows.Min(item => item.Left), windows.Min(item => item.Top));
         var (width, height) = (windows.Max(item => item.Right) - left, windows.Max(item => item.Bottom) - top);
         if (width is < 1 or > 16000 || height is < 1 or > 16000) throw new ProtocolException("window_too_large");
+        _capture.Only([.. windows.Select(window => window.Handle)]);
+        // Nothing has changed since the last picture: it is the picture. Any window Windows has none of is drawn afresh.
+        var versions = windows.ConvertAll(window => _capture.Version(window.Handle));
+        var of = versions.Contains(null) ? null : string.Join(';', windows.Zip(versions, (window, version) => $"{window}/{version}"));
+        if (of is null || _last is not { } last || last.Of != of) last = Drawn(windows, versions, of ?? "", left, top, width, height);
+        // A title can change while its window is being drawn. What it says now decides.
+        if (windows.Exists(window => Blocks.HasWords(policy, TopWindows.Title(window.Handle)))) throw new ProtocolException("window_gone");
+        _last = last;
+        lock (_gate)
+        {
+            var id = $"f{++_next}";
+            _shots.Add(new Shot(id, front.ProcessId, front.Started, left, top, width, height, Environment.TickCount64));
+            if (_shots.Count > 12) _shots.RemoveAt(0);
+            return new FrameView(id, Wire.B64(last.Jpeg), last.Width, last.Height, "");
+        }
+    }
+
+    private (string Of, byte[] Jpeg, int Width, int Height) Drawn(
+        List<TopWindow> windows, List<long?> versions, string of, int left, int top, int width, int height)
+    {
         using var whole = new Bitmap(width, height, PixelFormat.Format24bppRgb);
         using (var canvas = Graphics.FromImage(whole))
         {
             canvas.Clear(Color.FromArgb(0xE6, 0xEA, 0xE9));
             for (var i = windows.Count - 1; i >= 0; i--)
             {
-                var window = windows[i];
-                var place = new Rectangle(window.Left - left, window.Top - top, window.Right - window.Left, window.Bottom - window.Top);
-                // A program that knows nothing of display scaling draws itself small and Windows enlarges it. It is drawn small
-                // here too, and enlarged to the place it really takes, so a click on the picture lands where it was meant.
-                var share = Share(window.Handle);
-                using var one = new Bitmap(
-                    Math.Max(1, (int)Math.Round(place.Width * share)), Math.Max(1, (int)Math.Round(place.Height * share)), PixelFormat.Format24bppRgb);
-                using (var own = Graphics.FromImage(one))
-                {
-                    var target = own.GetHdc();
-                    const uint fullContent = 2;
-                    var drawn = PrintWindow(window.Handle, target, fullContent);
-                    own.ReleaseHdc(target);
-                    if (drawn == 0) continue;
-                }
-                canvas.DrawImage(one, place);
+                var place = new Rectangle(windows[i].Left - left, windows[i].Top - top, windows[i].Right - windows[i].Left, windows[i].Bottom - windows[i].Top);
+                if (versions[i] is null || !_capture.Draw(windows[i].Handle, canvas, Seen(windows[i], left, top) ?? place)) Paint(windows[i].Handle, canvas, place);
             }
         }
         var scale = Math.Min(1.0, (double)MostWidth / width);
@@ -111,13 +135,35 @@ public sealed partial class LiveView(IProcessInspector processes, Presence prese
         using var jpeg = new MemoryStream();
         using (var quality = new EncoderParameters(1) { Param = [new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 72L)] })
             small.Save(jpeg, ImageCodecInfo.GetImageEncoders().First(codec => codec.FormatID == ImageFormat.Jpeg.Guid), quality);
-        lock (_gate)
+        return (of, jpeg.ToArray(), small.Width, small.Height);
+    }
+
+    /// <summary>Where the window can be seen to be. Windows pictures it without the invisible edge it is resized by.</summary>
+    private static Rectangle? Seen(TopWindow window, int left, int top)
+    {
+        const int extendedFrame = 9;
+        return DwmGetWindowAttribute(window.Handle, extendedFrame, out var edges, Marshal.SizeOf<Edges>()) == 0 && edges.Right > edges.Left && edges.Bottom > edges.Top
+            ? Rectangle.FromLTRB(edges.Left - left, edges.Top - top, edges.Right - left, edges.Bottom - top)
+            : null;
+    }
+
+    /// <summary>The program paints itself once more, into the picture.</summary>
+    private static void Paint(nint window, Graphics canvas, Rectangle place)
+    {
+        // A program that knows nothing of display scaling draws itself small and Windows enlarges it. It is drawn small
+        // here too, and enlarged to the place it really takes, so a click on the picture lands where it was meant.
+        var share = Share(window);
+        using var one = new Bitmap(
+            Math.Max(1, (int)Math.Round(place.Width * share)), Math.Max(1, (int)Math.Round(place.Height * share)), PixelFormat.Format24bppRgb);
+        using (var own = Graphics.FromImage(one))
         {
-            var id = $"f{++_next}";
-            _shots.Add(new Shot(id, front.ProcessId, front.Started, left, top, width, height, Environment.TickCount64));
-            if (_shots.Count > 12) _shots.RemoveAt(0);
-            return new FrameView(id, Wire.B64(jpeg.ToArray()), small.Width, small.Height, "");
+            var target = own.GetHdc();
+            const uint fullContent = 2;
+            var drawn = PrintWindow(window, target, fullContent);
+            own.ReleaseHdc(target);
+            if (drawn == 0) return;
         }
+        canvas.DrawImage(one, place);
     }
 
     private static double Share(nint window)

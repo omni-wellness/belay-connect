@@ -39,8 +39,10 @@ public sealed class NocaProcess : IDisposable
     public NocaProcess(string executable, IPAddress address, string workDirectory, int port = Port)
     {
         if (address.Equals(IPAddress.Any)) throw new ProtocolException("bind_refused");
+        Clear(workDirectory);
         _directory = Path.Combine(workDirectory, Guid.NewGuid().ToString("N"));
         DpapiStore.Private(_directory);
+        var temp = Directory.CreateDirectory(Path.Combine(_directory, "temp")).FullName;
         _file = Components.Open("noca", executable);
         _job = Job();
         byte[] certificate;
@@ -59,10 +61,12 @@ public sealed class NocaProcess : IDisposable
 
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _directory };
         // Nothing of the person's environment is passed on beyond what Windows programs need to start.
-        var keep = new[] { "SystemRoot", "SystemDrive", "windir", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME", "COMPUTERNAME", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE" };
+        var keep = new[] { "SystemRoot", "SystemDrive", "windir", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME", "COMPUTERNAME", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE" };
         var kept = keep.Select(name => (name, value: Environment.GetEnvironmentVariable(name))).Where(item => item.value is not null).ToList();
         start.Environment.Clear();
         foreach (var (name, value) in kept) start.Environment[name] = value;
+        // The controller unpacks itself, 38 MB, and never clears up when it is ended from outside. Here it goes with the rest.
+        start.Environment["TEMP"] = start.Environment["TMP"] = temp;
         start.Environment["PATH"] = Environment.SystemDirectory;
         start.Environment["COMPUTER_INTERACTION_HOST"] = address.ToString();
         start.Environment["COMPUTER_INTERACTION_PORT"] = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -146,13 +150,30 @@ public sealed class NocaProcess : IDisposable
         _process.WaitForExit(3000);
         _process.Dispose();
         _file.Dispose();
+        for (var i = 0; i < 10 && !Deleted(_directory); i++) Thread.Sleep(100); // Its other processes let go of their files a moment later.
+    }
+
+    /// <summary>What earlier starts left when the computer or the app went down in the middle. One still in use stays.</summary>
+    private static void Clear(string workDirectory)
+    {
+        if (!Directory.Exists(workDirectory)) return;
+        foreach (var old in Directory.EnumerateDirectories(workDirectory)) Deleted(old);
+    }
+
+    private static bool Deleted(string directory)
+    {
         try
         {
-            Directory.Delete(_directory, recursive: true);
+            Directory.Delete(directory, recursive: true);
+            return true;
         }
-        catch (IOException)
+        catch (DirectoryNotFoundException)
         {
-            // The credentials in it died with the process.
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false; // The credentials in it died with the process. The next start tries again.
         }
     }
 }
