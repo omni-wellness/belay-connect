@@ -82,12 +82,13 @@ class DesktopTools:
         named = ", ".join(programs.values())
         self.tools = [
             _tool("desktop_read", f"Read what {named} shows on the person's computer. Give `find` to get only the rows and controls "
-                  "with those words; leave it out to see the whole window. What you were just shown needs no second reading. What is under another tab is not shown until you press that tab. "
+                  "with those words; leave it out to see the whole window. What is under another tab is not shown until you press that tab. "
                   "[ ] can be typed in, < > can be pressed or chosen.", {
                       "find": {"type": "string", "description": "One or two words as the program would show them."},
                       "window": {"type": "string", "description": "Only when told there are several."}, **choice}, []),
             _tool("desktop_do", "Do steps in order, each checked on the screen before the next. Put every step you can already see into one "
-                  "call. It stops at the first step that is not done, and answers with what is new on the screen, so there is no need to read again.", {
+                  "call. It stops at the first step that is not done, and answers with what is new on the screen, so there is no need to read again. "
+                  "Signing in, signing and prescribing are always the person's own: say so instead of trying.", {
                       "steps": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
                           "control": {"type": "string", "description": "The control's name as shown."},
                           "in": {"type": "string", "description": "The group it is in, when the name is shown more than once."},
@@ -216,7 +217,9 @@ class DesktopTools:
         elif proof := self._proofs.get((app, node["name"])):
             readback = dict(proof)
         else:
-            readback = self._shows(step.get("shows"), groups, typed)
+            # `row` belongs in `shows`; beside it, it means the same.
+            shows = {**(step.get("shows") or {}), **({"row": step["row"]} if step.get("row") else {})}
+            readback = self._shows(shows, groups, typed)
             if isinstance(readback, str):
                 return readback
         return {"app_id": app, "window_id": self._window[1], "control": control, "action": verb, "readback": readback,
@@ -247,8 +250,15 @@ class DesktopTools:
         if "becomes" in shows:
             if control is None:
                 return f"`shows`: {self._which(shows, found)}"
+            if self._holds_others(found[0][0]):
+                # A list or a section has no value of its own: waiting for one would leave a step that worked unconfirmed.
+                return f"`shows`: {shows['control']} has no value to become anything. Give the new `row`, or a field." + self._beside(groups)
             return {"control": control, "expect": "value_equals", "value": shows["becomes"]}
         return "`shows`: say what " + shows["control"] + " `becomes`, or give the new `row`." + self._beside(groups)
+
+    def _holds_others(self, node: Mapping[str, Any]) -> bool:
+        after = next((self._nodes[i + 1 : i + 2] for i, n in enumerate(self._nodes) if n is node), [])
+        return node.get("value") is None and not node["actions"] and bool(after) and after[0]["depth"] > node["depth"]
 
     def _beside(self, groups: Sequence[str]) -> str:
         """What the button's own group shows now: the likeliest places for it to say that it worked."""
