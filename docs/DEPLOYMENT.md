@@ -46,8 +46,9 @@ On a clean Windows build computer, with the signing certificate in hardware:
 
 ## 6. A clinic
 
-An administrator installs it, reads what Belay can do, presses **Connect this computer**, approves it on a phone, and
-chooses programs under **Settings, Computers**. Nothing is allowed until they do.
+Install it. Each person who may use Belay then reads what Belay can do, presses **Connect this computer**, photographs the
+code in **Capture** on their phone and taps **Accept**. That computer is theirs. An administrator chooses its programs under
+**Settings, Computers**. Nothing is allowed until they do.
 
 They also choose there whether staff may watch, or take over, from Belay. It is off until they do.
 

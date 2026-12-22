@@ -23,14 +23,14 @@
         <Button x:Name="PairButton" Style="{StaticResource Primary}" HorizontalAlignment="Left" Content="Connect this computer" Click="Pair" />
         <StackPanel x:Name="CodePanel" Visibility="Collapsed">
           <Image x:Name="Qr" Width="208" Height="208" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Code to scan with your phone" />
-          <TextBlock Margin="0,12,0,0" Foreground="{StaticResource Quiet}" Text="Or open this address and enter the code:" />
+          <TextBlock Margin="0,12,0,0" Foreground="{StaticResource Quiet}" Text="No camera? Open this address and enter the code and the number below:" />
           <TextBlock x:Name="LinkText" Margin="0,2,0,0" />
           <TextBlock x:Name="UserCode" FontSize="24" FontFamily="Consolas" Margin="0,4,0,0" />
           <Border Margin="0,18,0,0" Padding="14" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6">
             <StackPanel>
-              <TextBlock Text="Your administrator will ask for this number" />
+              <TextBlock Text="Your phone shows the same number" />
               <TextBlock x:Name="VerificationCode" FontSize="34" FontFamily="Consolas" FontWeight="SemiBold" />
-              <TextBlock Foreground="{StaticResource Quiet}" Text="Only read it to someone you know at your clinic." />
+              <TextBlock Foreground="{StaticResource Quiet}" Text="If it shows another one, don't accept." />
             </StackPanel>
           </Border>
         </StackPanel>

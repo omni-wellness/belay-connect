@@ -166,7 +166,13 @@ public sealed record SuspendNotice(string Reason);
 public sealed record StartQuestion(string Purpose);
 public sealed record Answer(bool Yes);
 public sealed record EnrollRequest(string MachineLabel);
-public sealed record EnrollmentView(string UserCode, string VerificationCode, string Link, int ExpiresInSeconds);
+public sealed record EnrollmentView(string UserCode, string VerificationCode, string Link, int ExpiresInSeconds)
+{
+    /// <summary>What the QR code says: the link, and after its # the number on this screen. Capture reads both and the person taps
+    /// Accept. A browser that opens the link never sends the part after #, and that page asks for the number.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Scanned => $"{Link}#{VerificationCode}";
+}
 
 public sealed record AgentStatus(
     string State, bool Connected, string? OrganizationName, bool ConsentGiven, string? Task, IReadOnlyList<string> Permissions,

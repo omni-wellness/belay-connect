@@ -24,7 +24,7 @@ Decoding is strict: unknown, repeated or missing members are refused. Times are 
 | 2 | Computer | `POST device/authorize` (form): `client_id=belay-connect`, `scope=connect.enroll`, `enrollment=<envelope of its public keys>` |
 | 3 | Belay | Standard device-code answer plus a random `challenge`, chosen after the keys were committed to |
 | 4 | Both | Six digits = `sha256("…/verification-code/v1\0", device key, tunnel key, certificate, challenge)`, first 8 bytes mod 10^6 |
-| 5 | Administrator | Scans the code, signs in to Belay, types the six digits read from the computer. Five wrong tries deny it |
+| 5 | Staff member | Signed in to Belay, photographs the code in Capture, compares the six digits and taps Accept. The code carries them after `#`, so the phone sends back what it read off that screen. Opening the link instead asks for them to be typed. Five wrong tries deny it. The computer is then theirs: no colleague's Belay finds it |
 | 6 | Computer | `POST device/token` with the RFC 8628 grant and `proof=<envelope of the device code's hash and the challenge>` |
 | 7 | Belay | Once only: endpoint id, clinic, tunnel address, gateway, and the keys that may sign commands |
 

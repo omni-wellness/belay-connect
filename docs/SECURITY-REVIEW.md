@@ -9,7 +9,7 @@ build, a test clinic and [the threat model](THREAT-MODEL.md).
 | IPC | Impersonate each side. Process-id reuse, handle duplication, a renamed or moved app, a second session, a full pipe |
 | Driver use | The hand-written structure layouts against `wireguard.h`; address and route rows; removal after a crash |
 | Firewall | Group Policy that overrides local rules; other security products; the state between adapter up and rules applied |
-| Enrollment | Phishing an administrator; guessing the six digits; many requests at once; a cloned disk |
+| Enrollment | Phishing a staff member, in Capture and by link; guessing the six digits; many requests at once; a cloned disk |
 | Commands | Every refusal in PROTOCOL.md; a hostile gateway; a hostile controller answer |
 | Desktop | Injection as the same person; programs that lie about names; two windows of one program; elevated programs |
 | Live view | Overlapping and transparent windows; input races; a grant used from somewhere else; what a watching person could be tricked into |

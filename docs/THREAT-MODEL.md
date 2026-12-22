@@ -11,7 +11,8 @@ computer, and whatever a command says about itself.
 
 | Threat | Held by | Checked by |
 | --- | --- | --- |
-| **Enrollment.** Somebody sends an administrator a link to approve the attacker's computer | Six digits on the computer's screen, derived from its keys; the page says to approve only what you can see | `test_belay_connect.py` |
+| **Enrollment.** Somebody gets a staff member to accept the attacker's computer | Six digits derived from that computer's keys. A link asks for them to be typed. Capture reads them off the screen it photographs and shows them to compare, so a picture of the attacker's code still fails only if the person looks. What limits the harm: the computer serves that one person's Belay, and has no programs until an administrator adds them | `test_belay_connect.py` |
+| A colleague's Belay uses somebody else's computer | A computer is its pairer's alone; to anybody else's Belay it does not exist | `test_belay_connect.py` |
 | A stolen device code is redeemed elsewhere | Redeeming needs the enrolled private key and the challenge, once | `test_belay_connect.py`, `Flows` |
 | **Tenancy.** A command for one clinic is replayed to another | Endpoint and clinic inside the signature; one key pair per computer | `Flows.Another_clinic…` |
 | One clinic's administrator reaches another's computer | Every lookup is by clinic and id together | `test_belay_connect.py` |

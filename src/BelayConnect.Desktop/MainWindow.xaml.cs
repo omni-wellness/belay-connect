@@ -53,7 +53,7 @@ public partial class MainWindow : Window
             LinkText.Text = new Uri(view.Link).GetLeftPart(UriPartial.Path);
             UserCode.Text = view.UserCode;
             VerificationCode.Text = $"{view.VerificationCode[..3]} {view.VerificationCode[3..]}";
-            using var data = QRCodeGenerator.GenerateQrCode(view.Link, QRCodeGenerator.ECCLevel.M);
+            using var data = QRCodeGenerator.GenerateQrCode(view.Scanned, QRCodeGenerator.ECCLevel.M);
             using var png = new MemoryStream(new PngByteQRCode(data).GetGraphic(8));
             var image = new BitmapImage();
             image.BeginInit();
@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         {
             // What the person just tried stays said until they try something again.
             null => _askProblem,
-            "denied" => "Your administrator didn't approve this computer.",
+            "denied" => "This computer was turned down on the phone.",
             "expired" => "That code ran out. Connect again for a new one.",
             _ => "This computer couldn't be connected. Try again.",
         };
@@ -96,7 +96,7 @@ public partial class MainWindow : Window
     private static (string, string) Words(AgentStatus status, bool needsConsent) => status switch
     {
         _ when needsConsent => ("Before you start", "Belay can work in your clinic's desktop programs on this computer. Read this first."),
-        { State: AgentStates.Enrolling } => ("Ask your administrator to approve", "They scan this with a phone and sign in to Belay."),
+        { State: AgentStates.Enrolling } => ("Scan this with Capture", "On your phone, open Capture in Belay, take a photo of this code and tap Accept."),
         { State: AgentStates.NotEnrolled } => ("Not connected", "Connect this computer to your clinic's Belay account."),
         { State: AgentStates.Revoked } => ("Disconnected by your clinic", "Belay can no longer use this computer. Connect again if you need it."),
         { State: AgentStates.Broken } => ("Needs to be connected again", "The activity record on this computer was changed or damaged, so Belay has stopped."),
