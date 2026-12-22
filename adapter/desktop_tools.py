@@ -35,12 +35,12 @@ SAY = {
     "person_in_control": "The person is doing a step themselves. Go on when they say they are done.",
 
     "sign_in_is_yours": "Signing in is the person's own: Belay never types a user name, password or code. Ask them to sign in.",
-    "human_takeover": "The person is using the computer, so Belay stopped. They can press Resume in Belay Connect.",
-    "paused_here": "The person paused Belay on the computer. They can press Resume in Belay Connect.",
+    "human_takeover": "The person is using the computer, so Belay stopped. They can press Let Belay continue in Belay Connect.",
+    "paused_here": "The person paused Belay on the computer. They can press Let Belay continue in Belay Connect.",
     "session_locked": "The computer is locked. Ask the person to unlock it.",
     "endpoint_off": "Belay Connect is turned off on that computer.",
     "check_needed": "An earlier step could not be confirmed. Belay does nothing more there until the person has looked at the screen and "
-    "pressed Checked in Belay Connect.",
+    "pressed I've checked it in Belay Connect.",
     "declined_here": "The person at the computer said no to this task.",
     "already_so": "The screen already shows that, so the step was not done. If the step is still needed, say something else that will show it worked.",
     "control_disabled": "That control is greyed out.",

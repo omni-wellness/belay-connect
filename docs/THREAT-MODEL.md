@@ -24,7 +24,7 @@ computer, and whatever a command says about itself.
 | **Commands.** Replay, reordering, an old command after a restart | Rising numbers, a stored high-water mark, Belay's own time | `Flows.A_replayed…`, `formal/belay/ConnectDesktop.tla` |
 | Two runs use the desktop at once | One lease, on both sides | `Flows`, `test_belay_connect.py` |
 | **IPC.** Another program poses as the tray app or as the service | Each end asks Windows who the other process is, before a byte is read; no network callers; first instance only | On Windows: a network logon is refused and the real pair connects; impersonation is for the review |
-| **The wrong patient** | Two identifiers, from Belay's own record and not from the model, read where the clinic says they are shown, before and after | `Flows.Nothing_reaches…`, `test_belay_connect.py` |
+| **The wrong patient** | The clinic's own checks, in its order: values from Belay's own record and not from the model, read where the clinic says they are shown, before and after. Something shown that differs always refuses; a condition can only skip a check, or allow for one that is not shown. At least one must match. **How strong that is, the clinic decides:** a single check by first initial would pass many patients, and the settings page only warns | `Flows.Nothing_reaches…`, `Flows.The_chart_is_checked…`, `test_belay_connect.py` |
 | **The wrong control** | Exact name, exactly one match, whole window read | `Flows.Nothing_reaches…` |
 | **The model signs, prescribes or goes further than the person allowed** | The person's autonomy mode, applied by the computer to the control itself; signatures and prescriptions are never Belay's | `Flows.Each_mode…`, `test_belay_connect.py`, on Windows |
 | **A model poses as the person** in the live view | Pictures and input need a grant the API makes only on the signed-in owner's own request; the workspace's channel cannot reach those routes | `Flows.A_person_watches…`, `test_belay_connect.py` |
@@ -58,5 +58,5 @@ These are accepted for now, and a reviewer should disagree where they see fit.
    uncertain, never verified.
 7. **The live view shows the whole program,** fields the clinic keeps private from Belay included. It goes only to the person
    whose work it is. It is not a recording, and nothing stops them photographing their own screen.
-8. **The clinic's identifiers** must be right in Belay. A patient without a birth date or record number there cannot be
+8. **The clinic's identifiers** must be right in Belay. A patient whose record lacks something the clinic checks by cannot be
    worked on.

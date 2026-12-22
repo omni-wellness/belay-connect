@@ -22,7 +22,7 @@
       <Component Id="ServiceComponent" Directory="INSTALLFOLDER" Bitness="always64">
         <File Id="ServiceExe" Source="$(Stage)\BelayConnect.Service.exe" KeyPath="yes" />
         <ServiceInstall Id="Service" Name="BelayConnect" DisplayName="Belay Connect"
-                        Description="Keeps this computer's private connection to Belay and checks everything Belay asks it to do."
+                        Description="Lets Belay work in the programs your clinic allows on this computer."
                         Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem">
           <ServiceDependency Id="Nsi" /><ServiceDependency Id="Tcpip" />
         </ServiceInstall>

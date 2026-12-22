@@ -11,8 +11,8 @@
         <TextBlock Margin="0,6,0,0" Text="• Read and use only the programs your clinic chooses, while you are signed in." />
         <TextBlock Margin="0,4,0,0" Text="• Leave alone whatever you block. Only you can change your list." />
         <TextBlock Margin="0,4,0,0" Text="• Check it has the right patient before it changes anything." />
-        <TextBlock Margin="0,4,0,0" Text="• Make changes on its own only as far as the person who asked it allows. It never signs or prescribes." />
-        <TextBlock Margin="0,4,0,0" Text="• Let your clinic's staff watch or use those programs from Belay, if your clinic turns that on. You'll see who." />
+        <TextBlock Margin="0,4,0,0" Text="• Make changes on its own only as far as you allow in Belay. It never signs or prescribes." />
+        <TextBlock Margin="0,4,0,0" Text="• Show you those programs on your other devices while it works, if your clinic turns that on." />
         <TextBlock Margin="0,14,0,0" FontWeight="SemiBold" Text="What it never does" />
         <TextBlock Margin="0,6,0,0" Text="• See your passwords or sign-in codes, or sign in for you." />
         <TextBlock Margin="0,4,0,0" Text="• Run commands, open other programs or reach other computers in your office." />
@@ -21,7 +21,7 @@
       </StackPanel>
 
       <StackPanel x:Name="PairPanel" Visibility="Collapsed">
-        <Button x:Name="PairButton" Style="{StaticResource Primary}" HorizontalAlignment="Left" Content="Connect this computer" Click="Pair" />
+        <Button x:Name="PairButton" Style="{StaticResource Primary}" HorizontalAlignment="Left" Content="Pair this computer" Click="Pair" />
         <StackPanel x:Name="CodePanel" Visibility="Collapsed">
           <Image x:Name="Qr" Width="208" Height="208" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="Code to scan with your phone" />
           <TextBlock Margin="0,12,0,0" Foreground="{StaticResource Quiet}" Text="No camera? Open this address and enter the code and the number below:" />

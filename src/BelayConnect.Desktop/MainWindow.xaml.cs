@@ -83,14 +83,14 @@ public partial class MainWindow : Window
         StopButton.Visibility = When(status.State is AgentStates.On or AgentStates.Suspended);
         TurnOnButton.Visibility = When(status.State == AgentStates.Stopped);
         UpdatePanel.Visibility = When(status.Update is not null);
-        UpdateText.Text = $"Version {status.Update} is ready. Belay stops while it installs.";
+        UpdateText.Text = "An update is ready. Belay stops while it installs.";
         Problem.Text = status.EnrollmentProblem switch
         {
             // What the person just tried stays said until they try something again.
             null => _askProblem,
             "denied" => "This computer was turned down on the phone.",
-            "expired" => "That code ran out. Connect again for a new one.",
-            _ => "This computer couldn't be connected. Try again.",
+            "expired" => "That code ran out. Pair again for a new one.",
+            _ => "This computer couldn't be paired. Try again.",
         };
     }
 
@@ -98,15 +98,15 @@ public partial class MainWindow : Window
     {
         _ when needsConsent => ("Before you start", "Belay can work in your clinic's desktop programs on this computer. Read this first."),
         { State: AgentStates.Enrolling } => ("Scan this with Capture", "On your phone, open Capture in Belay, take a photo of this code and tap Accept."),
-        { State: AgentStates.NotEnrolled } => ("Not connected", "Connect this computer to your clinic's Belay account."),
-        { State: AgentStates.Revoked } => ("Disconnected by your clinic", "Belay can no longer use this computer. Connect again if you need it."),
-        { State: AgentStates.Broken } => ("Needs to be connected again", "The activity record on this computer was changed or damaged, so Belay has stopped."),
+        { State: AgentStates.NotEnrolled } => ("Not paired yet", "Pair this computer so your Belay can work in your desktop programs."),
+        { State: AgentStates.Revoked } => ("Disconnected by your clinic", "Belay can no longer use this computer. Pair it again if you need it."),
+        { State: AgentStates.Broken } => ("Needs to be paired again", "Something changed this computer's activity history, so Belay has stopped. Tell your administrator, then pair it again."),
         { State: AgentStates.Stopped } => ("Belay is stopped", "It can't see or use anything here until you turn it back on."),
         { State: AgentStates.Suspended } => ("Paused by your clinic", "Your administrator has paused Belay on this computer."),
-        { Connected: false } => ("Connecting…", $"Trying to reach Belay for {status.OrganizationName}."),
-        { CheckNeeded: true } or { Hold.Length: > 0, Task: not null } => ("Belay is waiting", $"Connected for {status.OrganizationName}."),
-        { Task: not null } => ("Belay is working", $"Connected for {status.OrganizationName}."),
-        _ => ("Ready", $"Connected for {status.OrganizationName}. Nothing is running."),
+        { Connected: false } => ("Connecting…", "If this takes long, check this computer's internet connection."),
+        { CheckNeeded: true } or { Hold.Length: > 0, Task: not null } => ("Belay is waiting", "It goes on when you say so."),
+        { Task: not null } => ("Belay is working", "It stops when you use the keyboard or mouse."),
+        _ => ("Ready", $"Belay can work here when you ask it to. {status.OrganizationName}"),
     };
 
     private async void Ask(string name, object? body = null)
