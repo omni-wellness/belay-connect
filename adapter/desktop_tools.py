@@ -219,26 +219,31 @@ class DesktopTools:
         else:
             # `row` belongs in `shows`; beside it, it means the same.
             shows = {**(step.get("shows") or {}), **({"row": step["row"]} if step.get("row") else {})}
-            readback = self._shows(shows, groups, typed)
+            readback = self._shows(shows, node, groups, typed)
             if isinstance(readback, str):
                 return readback
         return {"app_id": app, "window_id": self._window[1], "control": control, "action": verb, "readback": readback,
                 **({"text": step["text"]} if "text" in step else {}), **self._checked()}
 
-    def _shows(self, shows: Mapping[str, Any] | None, groups: Sequence[str], typed: Sequence[str]) -> dict[str, Any] | str:
-        if shows and shows.get("row"):
-            rows = [(n, g) for n, g in walk(self._nodes) if n["role"] in ROWS and n.get("name")
-                    and (not shows.get("in") or any(x.casefold() == shows["in"].strip().casefold() for x in g))]
+    def _shows(
+        self, shows: Mapping[str, Any], button: Mapping[str, Any], groups: Sequence[str], typed: Sequence[str]
+    ) -> dict[str, Any] | str:
+        if shows.get("row"):
+            shown = list(enumerate(walk(self._nodes)))
+            rows = [(i, n, g) for i, (n, g) in shown if n["role"] in ROWS and n.get("name")]
             if not rows:
-                return "`shows`: no such list is on the screen now, so its rows cannot be worded." + self._beside(groups)
+                return "`shows`: no list is on the screen now, so its rows cannot be worded." + self._beside(groups)
+            # The list it names, by either word; else the one nearest to the button, as it was last shown.
+            named = [str(shows[key]).strip().casefold() for key in ("in", "control") if shows.get(key)]
+            rows = next((mine for name in named if (mine := [x for x in rows if any(g.casefold() == name for g in x[2])])), rows)
+            at = max((i for i, (n, _) in shown if (n["role"], n.get("name")) == (button["role"], button["name"])), default=len(shown))
             text = shows["row"].strip().removeprefix("- ")
             for value in typed:
                 # The program shows what was typed, letter for letter; only the agent's retelling of it may differ.
                 text = re.sub(re.escape(value), lambda _, value=value: value, text, flags=re.IGNORECASE)
-            # The list nearest to the button, when several are shown.
-            node, path = rows[-1]
+            _, node, path = min(rows, key=lambda row: abs(row[0] - at))
             return {"control": {"role": node["role"], "name": text, **({"within": path[-1]} if path else {})}, "expect": "exists"}
-        if not shows or not shows.get("control"):
+        if not shows.get("control"):
             return "Say in `shows` what will be on the screen once it has worked." + self._beside(groups)
         now = next((n["name"] for n, _ in walk(self._nodes) if n.get("value") and n["value"] == shows["control"] != n.get("name")), None)
         if now:

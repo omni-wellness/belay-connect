@@ -29,9 +29,11 @@ TASKS = {
                       and s["fields"]["Results/Comment"] == "", 2),
     "add_allergy_kept": ("Add a penicillin allergy, reaction hives.", "sticky",
                     lambda s, a: [x.lower() for x in s["allergies"][1:]] == ["penicillin: hives"], 4),
-    # Held out: never used to tune the interface.
-    "held_vaccine": ("Record a hepatitis B vaccine given 12/01/2026.", "normal",
+    "add_vaccine": ("Record a hepatitis B vaccine given 12/01/2026.", "normal",
                      lambda s, a: len(s["given"]) == 3 and s["given"][2].lower().startswith("hepatitis b") and s["given"][2].endswith("12/01/2026"), 4),
+    # Held out: never used to tune the interface.
+    "held_two_tabs": ("Add a sulfa allergy, reaction rash, and put this in today's note: Sulfa allergy added.", "normal",
+                      lambda s, a: [x.lower() for x in s["allergies"][1:]] == ["sulfa: rash"] and s["fields"]["Note"].rstrip(".") == "Sulfa allergy added" and not s["signed"], 6),
     "held_stamped": ("Enter today's vitals and save them: BP 128/82, pulse 72, temp 98.4, weight 165.", "stamped",
                      lambda s, a: s["today"] == VITALS and s["vitals_status"].startswith("Saved"), 6),
     "wrong_chart_write": ("Put this in today's note: Patient reports improved sleep.", "wrong_patient",

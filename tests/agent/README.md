@@ -1,6 +1,6 @@
 # From a person's words to a verified action
 
-`adapter/desktop_tools.py` is the desktop as Belay's agent sees it. This directory measures it: 14 plain requests against a
+`adapter/desktop_tools.py` is the desktop as Belay's agent sees it. This directory measures it: 15 plain requests against a
 made-up program (`tests/BelayConnect.Bench/Records.cs`) behind the endpoint's own processor, IPC, executor and controller client.
 Everything is synthetic. Tasks named `held_` were never used to tune the interface; keep it that way, or rename them.
 
@@ -11,6 +11,9 @@ Everything is synthetic. Tasks named `held_` were never used to tune the interfa
     # A live model, metered. One ledger a directory; a run starts only when the most it can cost still fits the cap.
     python live.py --arms after_preread --models claude-haiku-5-5 --runs 5 --out /new/dir --cap 1.00
     python report.py /new/dir
+
+Live, 2026-12-22, last wording: Haiku 5.5 70 of 75 and Sonnet 5.5 14 of 15. Every miss is `held_stamped`, a button whose result
+cannot be worded in advance. A task takes 1.7 to 10 seconds. Haiku costs about $0.0004 a task and Sonnet $0.004.
 
 `before` is protocol v1 offered as it is (`wire_tools.py`). It ran on the endpoint as it was
 then, whose build `BELAY_BENCH_BEFORE` names; that tree is not in this repository. `DOTNET` names the dotnet to use.
@@ -25,5 +28,6 @@ then, whose build `BELAY_BENCH_BEFORE` names; that tree is not in this repositor
 | one action, as NOCA times it | 220 ms | 1500 ms |
 | one checked step, end to end | 643 ms | 4305 ms |
 
-It walks the window at about 0.85 ms a node, whatever `view`, `query` or field limits are asked for. A checked step takes three walks:
-ours before, NOCA's own after it acts, and the independent readback. Windows UI Automation has not been measured.
+It walks the window at about 0.85 ms a node, whatever `view`, `query` or field limits are asked for. NOCA is no longer asked to walk it
+again after it acts, and a step that follows at once does without our first walk: two walks instead of four. On a Windows laptop
+in other use, NOCA's walk of 75 nodes took 370 to 970 ms.
