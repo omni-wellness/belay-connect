@@ -12,7 +12,8 @@ program and patient. It has had no independent security review. See [what has an
 | --- | --- | --- |
 | `BelayConnect.Service` | Windows service, from boot | Holds the keys and the tunnel. Judges every command: signature, clinic, time, replay, lease, approval. Keeps the signed record |
 | `BelayConnect` | The signed-in person | Tray app. Runs the controller. Judges what only the desktop can show: which program, which patient, whether somebody is typing, whether the change took |
-| NOCA Computer Controller | Child of the tray app | Built from [our fork](https://github.com/omni-wellness/NOCA) of NVIDIA's, which reads Windows faster. Carries out one action on one control through Windows accessibility. What it did is checked by the tray app's own reading, not by its word |
+| Hands | Child of the tray app | The app's own program once more, as a helper with no port. Carries out one action on one control through Windows accessibility. What it did is checked by the tray app's own reading, not by its word ([docs/OWN-HANDS.md](docs/OWN-HANDS.md)) |
+| NOCA Computer Controller | Child of the tray app, only where an administrator chooses it instead | Built from [our fork](https://github.com/omni-wellness/NOCA) of NVIDIA's, which reads Windows faster. Carries out one action on one control through Windows accessibility. What it did is checked by the tray app's own reading, not by its word |
 | `adapter/desktop_tools.py` | Belay's side | The two tools a model is given: read the screen, do steps on it |
 | `gateway/` | One small Linux host in AWS | The other end of the WireGuard tunnel. Lets Belay's API reach one port on each computer and nothing else reach anything |
 

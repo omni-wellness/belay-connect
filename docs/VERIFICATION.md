@@ -41,7 +41,7 @@ See [OWN-HANDS.md](OWN-HANDS.md): what was measured beside NOCA, and what was no
 ## Known to fail
 
 **With NOCA, a typed value can be lost or saved unchecked** although the step reads as verified: seen in a current Windows Forms
-program, in 4 of 192 tries. Chosen own hands leave the field first.
+program, in 4 of 192 tries. Our own hands, now the default, leave the field first.
 
 **A button whose result cannot be worded in advance,** such as a status that becomes "Saved 10:42 AM by…". The change is
 made, reported uncertain, and changes stop until a person checks.

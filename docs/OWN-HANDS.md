@@ -3,7 +3,7 @@
 The executor makes every safety check and reads every result itself. What presses and types is behind one interface
 (`IHands`), and there are two:
 
-| | NOCA (default) | Belay Connect's own |
+| | NOCA | Belay Connect's own (default) |
 | --- | --- | --- |
 | What it is | NVIDIA's controller, our fork, a packaged Python program | This program once more, as a small helper (`--hands`) |
 | Reached by | HTTPS on the tunnel address, two credentials | Its own input and output. No port |
@@ -14,11 +14,12 @@ The executor makes every safety check and reads every result itself. What presse
 | Somebody at the computer | Seen by the app before and after | Also just before it acts; its own input is told apart |
 | Pause while it acts | The action goes on | The helper is ended. If it had been told to act, the step is uncertain |
 
-An administrator of the computer chooses the second one. It is read when the app starts its hands:
+Cal made our own the default on 22 December 2026. An administrator of the computer can still choose NOCA, which stays in the
+installer for that. It is read when the app starts its hands:
 
-    reg add "HKLM\SOFTWARE\Belay Connect" /v Hands /t REG_SZ /d own
+    reg add "HKLM\SOFTWARE\Belay Connect" /v Hands /t REG_SZ /d noca
 
-Removing the value goes back to NOCA. Within a step neither ever stands in for the other: that could do it twice.
+Removing the value goes back to our own. Within a step neither ever stands in for the other: that could do it twice.
 
 Holding on to a control, asking it again before use, and keeping it all in a process that can be ended follow
 [Opensky](https://github.com/saadkamal/opensky) (MIT). No code of it is used.
@@ -41,8 +42,22 @@ hands, all since changed. That table is from before those changes and has not be
 (Haiku 5.5, about $0.0003 a task) used the four programs through it: 91 did what was asked, and all of the last 36, which were
 of the three tasks that had failed before.
 
-The made-up program looks like a record program, so under Cal's testing rule of 22 December 2026 it is not to be run again.
-`tests/BelayConnect.SideBySide` and `tests/BelayConnect.Practice` stay as the record of what was measured until Cal decides.
+The made-up program is now a plain stock form with nobody's record in it. On it, the final code did 62 of 64 tries right in one
+round of four builds; the other two are the sliders.
+
+## A program it was not made for
+
+To see how general it is: Pokemon Showdown's own site in Chrome on the laptop, read and played by the same tools
+(`tests/agent/showdown.py`). Both sides of a private battle were ours. Sonnet 5.5 played one and random legal moves the other.
+
+- Two battles won, each in 19 turns. The second ran from start to finish untouched: 23 steps, 21 confirmed, median 0.5 s, and
+  the other two refused with nothing pressed (a move named short, and one with no proof given). $0.14.
+- Everything was read as text from what Chrome tells Windows. No picture was used.
+- Its guards held there too: it would not type a user name, and "Cancel" asked for approval.
+- Two buttons of one name with nothing around them to tell them apart cannot be used. Another page of the site had them apart.
+- The model had to be told what shows that a move was taken.
+
+**The app itself refuses every browser and still does.** Only this test runner says that Chrome is something else.
 
 ## Not known
 

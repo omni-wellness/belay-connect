@@ -9,7 +9,7 @@ public static class Controls
     {
         var byRef = nodes.ToDictionary(node => node.Ref);
         return [.. nodes.Where(node =>
-            (string.Equals(node.Role, locator.Role, StringComparison.OrdinalIgnoreCase)
+            (locator.Role == "any" || string.Equals(node.Role, locator.Role, StringComparison.OrdinalIgnoreCase)
                 || (locator.Role == "field" && node.Value is { } value && value != node.Name))
             && string.Equals(node.Name?.Trim() ?? "", locator.Name.Trim(), StringComparison.Ordinal)
             && (locator.Within is null || Ancestors(node, byRef).Any(parent => parent.Name?.Trim() == locator.Within.Trim())))];

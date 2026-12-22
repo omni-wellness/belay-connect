@@ -111,6 +111,8 @@ public sealed class DesktopExecutor(
         var act = request.Command.Act!;
         var takeovers = presence.TakeoverCount;
         if (!Actions.Contains(act.Action)) throw new ProtocolException("action_unknown");
+        // What is used is always one control of one kind.
+        if (act.Control.Role == "any" || (act.Readback.Control.Role == "any" && act.Readback.Expect != "exists")) throw new ProtocolException("malformed");
         var writes = act.Action is "set_text" or "set_value";
         if (writes != (act.Text is not null)) throw new ProtocolException("malformed");
         var (rule, window, alone) = await WindowAsync(act.AppId, act.WindowId, request.Policy, ct);
@@ -264,7 +266,8 @@ public sealed class DesktopExecutor(
         return readback.Expect switch
         {
             "absent" => found.Count == 0,
-            "exists" => found.Count == 1,
+            // Of something not seen yet only its name can be known, and it may be both a button and the words on it.
+            "exists" => readback.Control.Role == "any" ? found.Count > 0 : found.Count == 1,
             "value_equals" => found.Count == 1 && readback.Value is { } value && !found[0].Protected
                 && (found[0].Value ?? found[0].Text) == value,
             // Named by the control that was used: it is now behind something the program asks.

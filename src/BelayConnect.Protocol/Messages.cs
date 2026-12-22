@@ -45,7 +45,8 @@ public static class Scopes
 
 /// <summary>
 /// One control, by what a person sees: its role, its exact name and optionally the named group it is in. The role
-/// <c>field</c> stands for whatever holds a value under that name, which a label of the same name does not.
+/// <c>field</c> stands for whatever holds a value under that name, which a label of the same name does not. <c>any</c> is for a
+/// readback that waits for something not seen before, and for nothing else.
 /// </summary>
 public sealed record ControlLocator(string Role, string Name, string? Within = null);
 

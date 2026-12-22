@@ -50,7 +50,7 @@ These are accepted for now, and a reviewer should disagree where they see fit.
    checked; the unpacked copy is not. Its executable carries no Authenticode signature, only
    GitHub's attestation. It is a fork, so fixes NVIDIA publishes reach us only when we merge them and build again.
    It also does not leave a field before it presses a button, so some programs save what was there before. Belay Connect's own
-   hands (OWN-HANDS.md) have neither problem and are not yet the default.
+   hands (OWN-HANDS.md) have neither problem and are the default. This holds where an administrator has chosen NOCA.
 4. **Belay's signing key** can command every computer, within each one's policy. It is one key for commands, approvals and
    answers in 0.1. The protocol lets each use have its own; approvals should, before production.
 5. **Names are what the program tells Windows.** A program that labels a "Sign" button "OK" needs that button listed under

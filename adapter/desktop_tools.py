@@ -104,11 +104,11 @@ class DesktopTools:
                                     "letter for letter. If it does not appear, the work stops until a person has looked. When the button adds to a list "
                                     "whose rows are shown, give `row`. When a status is shown beside it, give `control` and what it `becomes`. Otherwise a "
                                     "field that the button empties: `control`, and `becomes` \"\". When it opens a form or a question, `asks`: true, "
-                                    "and what it asks comes back.", "properties": {
+                                    "and what it asks comes back. When it opens something else, `appears`: the exact name of something not on the screen yet.", "properties": {
                                         "row": {"type": "string", "description": "The whole new row, worded just as the rows there now, with what you typed."},
                                         "control": {"type": "string"}, "in": {"type": "string"},
                                         "becomes": {"type": "string", "description": "Its exact value afterwards."},
-                                        "gone": {"type": "boolean"}, "asks": {"type": "boolean"}}}},
+                                        "gone": {"type": "boolean"}, "asks": {"type": "boolean"}, "appears": {"type": "string"}}}},
                           "required": ["control"]}}, **choice}, ["steps"]),
         ]
 
@@ -240,7 +240,7 @@ class DesktopTools:
             readback = dict(proof)
         else:
             # These belong in `shows`; beside it, they mean the same.
-            shows = {**{key: step[key] for key in ("row", "asks", "becomes", "gone") if step.get(key)}, **(step.get("shows") or {})}
+            shows = {**{key: step[key] for key in ("row", "asks", "appears", "becomes", "gone") if step.get(key)}, **(step.get("shows") or {})}
             readback = {"control": control, "expect": "asks"} if shows.get("asks") else self._shows(shows, node, groups, typed)
             if isinstance(readback, str):
                 return readback
@@ -250,6 +250,8 @@ class DesktopTools:
     def _shows(
         self, shows: Mapping[str, Any], button: Mapping[str, Any], groups: Sequence[str], typed: Sequence[str]
     ) -> dict[str, Any] | str:
+        if shows.get("appears"):
+            return {"control": {"role": "any", "name": str(shows["appears"]).strip()}, "expect": "exists"}
         listed = next((n for n, _ in walk(self._nodes) if n["role"] in LISTS and n.get("name")
                        and n["name"].strip().casefold() == str(shows.get("control", "")).strip().casefold()), None)
         if listed and shows.get("becomes") and not shows.get("row"):
