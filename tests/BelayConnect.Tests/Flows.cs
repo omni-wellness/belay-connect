@@ -2,6 +2,7 @@ using Xunit;
 using System.Text;
 using BelayConnect.Core;
 using BelayConnect.Protocol;
+using BelayConnect.Synthetic;
 
 namespace BelayConnect.Tests;
 
@@ -63,6 +64,58 @@ public sealed class Flows
         await Refused("window_too_large", World.Write());
         Assert.Equal(0, world.Ehr.Acts);
         Assert.False(world.Agent.Leases.Uncertain);
+        await world.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_chart_is_checked_by_the_clinics_own_list_in_its_order()
+    {
+        var everything = new PatientCheck("patient-1", [new("mrn", "SYN-000123"), new("dob", "1960-01-02"),
+            new("first_name", "Testa"), new("last_name", "Synthetic")]);
+        IdentityCheck dob = new("dob", "dob", World.Dob), mrn = new("mrn", "mrn", World.Mrn);
+        // The first initial against the name on the screen, and only once the birth date is right.
+        IdentityCheck initial = new("initial", "first_name", World.Named, "initial", "matched", "dob");
+        // The record number where it is shown; otherwise the birth date.
+        IdentityCheck otherwise = new("else", "dob", World.Dob, "whole", "not_shown", "mrn");
+        const string ok = "verified:ok", wrong = "refused:patient_mismatch", invalid = "refused:patient_checks_invalid";
+        var cases = new (IdentityCheck[] Checks, Action<SyntheticEhr> Screen, string Code)[]
+        {
+            ([dob], _ => { }, ok),
+            ([dob], ehr => ehr.Dob = "02/01/1960", wrong),
+            ([dob, initial], ehr => ehr.PatientName = "T. Synthetic", ok),
+            ([dob, initial], ehr => ehr.PatientName = "Rosa Synthetic", wrong),
+            ([dob, initial], ehr => ehr.Dob = "02/01/1960", wrong),
+            ([mrn, otherwise], ehr => ehr.Dob = "somewhere else", ok),
+            ([mrn, otherwise], ehr => ehr.Mrn = "", ok),
+            ([mrn, otherwise], ehr => (ehr.Mrn, ehr.Dob) = ("", "02/01/1960"), wrong),
+            // Shown and wrong is never made good by something else.
+            ([mrn, otherwise], ehr => ehr.Mrn = "SYN-000999", wrong),
+            ([mrn], ehr => ehr.Mrn = "", wrong),
+            ([mrn with { Match = "last4" }], ehr => ehr.Mrn = "****0123", ok),
+            ([mrn with { Match = "last4" }], ehr => ehr.Mrn = "****0124", wrong),
+            ([new("name", "last_name", World.Named, "contains")], _ => { }, ok),
+            ([new("name", "last_name", World.Named, "contains")], ehr => ehr.PatientName = "Testa Synthetics", wrong),
+            ([dob with { Match = "contains" }], ehr => ehr.Dob = "Born 1/2/1960 (66 years)", ok),
+            ([dob with { Match = "contains" }], ehr => ehr.Dob = "Born 1/12/1960 (66 years)", wrong),
+            // A list that cannot mean anything allows nothing.
+            ([], _ => { }, "refused:patient_identifiers_too_few"),
+            ([initial, dob], _ => { }, invalid),
+            ([dob, dob], _ => { }, invalid),
+            ([dob with { Match = "initial" }], _ => { }, invalid),
+            ([dob with { Match = "sounds_like" }], _ => { }, invalid),
+            ([new("x", "phone", World.Mrn)], _ => { }, "refused:patient_identifiers_too_few"),
+        };
+        var world = await StartAsync();
+        var seq = 10L;
+        foreach (var (checks, screen, code) in cases)
+        {
+            (world.Ehr.PatientName, world.Ehr.Mrn, world.Ehr.Dob, world.Checks) = ("Testa Synthetic", "SYN-000123", "01/02/1960", checks);
+            screen(world.Ehr);
+            await world.Agent.SyncAsync(default);
+            var said = await world.ActAsync(seq, World.Write($"Note {seq}", everything));
+            Assert.True(said == code, $"case {seq - 10}: {said}, not {code}");
+            seq++;
+        }
         await world.DisposeAsync();
     }
 

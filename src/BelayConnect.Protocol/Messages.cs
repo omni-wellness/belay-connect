@@ -58,7 +58,7 @@ public sealed record LeaseTerms(string Purpose, string RunRef, IReadOnlyList<str
 public sealed record ObserveTerms(
     string AppId, string WindowId, int MaxNodes = 400, string? Find = null, PatientCheck? Patient = null);
 
-/// <summary>An identifier the open chart must show. Where it is shown comes from the endpoint's policy, never from here.</summary>
+/// <summary>An identifier the open chart must show. Where it is shown, and how it is compared, comes from the endpoint's policy, never from here.</summary>
 public sealed record IdentifierCheck(string Kind, string Expected);
 
 public sealed record PatientCheck(string PatientRef, IReadOnlyList<IdentifierCheck> Identifiers);
@@ -140,9 +140,16 @@ public sealed record TrustedKey(string KeyId, string PublicKey, IReadOnlyList<st
 public sealed record Enrollment(
     int V, string EndpointId, string OrganizationId, string OrganizationName, TunnelTerms Tunnel, IReadOnlyList<TrustedKey> Keys);
 
+/// <summary>
+/// One thing on the screen that tells whose chart is open. <c>Field</c>: dob, mrn, first_name, last_name, name or
+/// name_last_first. <c>Match</c>: whole, contains, initial or last4. With <c>Only</c> (matched or not_shown) it counts only
+/// when the earlier check <c>Of</c> ended that way.
+/// </summary>
+public sealed record IdentityCheck(string Id, string Field, ControlLocator Place, string Match = "whole", string? Only = null, string? Of = null);
+
 public sealed record AppRule(
     string AppId, string DisplayName, string ExecutableName, string PublisherThumbprint, bool PatientContext,
-    IReadOnlyDictionary<string, ControlLocator> PatientIdentifiers, IReadOnlyList<string> Actions,
+    IReadOnlyList<IdentityCheck> PatientChecks, IReadOnlyList<string> Actions,
     IReadOnlyList<ControlLocator> Sensitive, IReadOnlyList<ControlLocator> Denied);
 
 /// <summary>What may leave this computer when Belay reads a window.</summary>

@@ -90,15 +90,14 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
         1,
         [new AppRule(
             "records", "Synthetic Records", AllowedExecutable, SyntheticEhr.Publisher, true,
-            new Dictionary<string, ControlLocator>
-            {
-                ["mrn"] = new("text", "MRN", "Patient"), ["dob"] = new("text", "Date of birth", "Patient"),
-                ["name"] = new("text", "Name", "Patient"),
-            },
+            Checks,
             ["set_text", "press", "focus"], [], [])],
         new EgressRule(Values, 500, 500, ["MRN"]), AskFirst, 600, LiveView, ClinicBlocks);
 
     public IReadOnlyList<Block> ClinicBlocks { get; set; } = [];
+
+    public static readonly ControlLocator Mrn = new("text", "MRN", "Patient"), Dob = new("text", "Date of birth", "Patient"), Named = new("text", "Name", "Patient");
+    public IReadOnlyList<IdentityCheck> Checks { get; set; } = [new("a", "mrn", Mrn), new("b", "dob", Dob)];
 
     public string LiveView { get; set; } = Live.Control;
 

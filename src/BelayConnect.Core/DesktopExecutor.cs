@@ -16,8 +16,6 @@ public sealed class DesktopExecutor(
     // The controller has already walked the window once more by the time it answers, so the first look can be soon.
     private static readonly TimeSpan[] ReadbackWaits = [.. new[] { 50, 250, 500, 500, 850 }.Select(ms => TimeSpan.FromMilliseconds(ms))];
     private static readonly HashSet<string> Actions = ["press", "invoke", "focus", "select", "expand", "collapse", "set_text", "set_value"];
-    private static readonly string[] DateFormats =
-        ["M/d/yyyy", "MM/dd/yyyy", "yyyy-MM-dd", "M-d-yyyy", "MMM d, yyyy", "MMMM d, yyyy", "d MMM yyyy", "yyyyMMdd"];
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _known = new();
     private volatile bool _suspended = true;
@@ -99,7 +97,7 @@ public sealed class DesktopExecutor(
         if (terms.Patient is not null)
         {
             if (snapshot.Truncated) throw new ProtocolException("window_too_large");
-            matched = CheckPatient(rule, terms.Patient, request.PatientRef, snapshot.Nodes);
+            matched = PatientChecks.Count(rule, terms.Patient, request.PatientRef, snapshot.Nodes);
         }
         var (views, cut) = ScreenView.Of(Blocks.Without(request.Policy, snapshot.Nodes), request.Policy.Egress, terms.MaxNodes, terms.Find);
         return new DesktopOutcome(Outcomes.Ok, "ok", Nodes: views, Truncated: snapshot.Truncated || cut, IdentifiersMatched: matched);
@@ -152,8 +150,8 @@ public sealed class DesktopExecutor(
     {
         // Part of a window cannot show that a control is the only one of its name, or that a second patient is not open.
         if (window.Truncated) throw new ProtocolException("window_too_large");
-        var matched = CheckPatient(rule, act.Patient, request.PatientRef, window.Nodes);
-        var found = Find(window.Nodes, act.Control);
+        var matched = PatientChecks.Count(rule, act.Patient, request.PatientRef, window.Nodes);
+        var found = Controls.Find(window.Nodes, act.Control);
         if (found.Count != 1)
         {
             // The patient was checked first, so what is shown here is of the right chart.
@@ -209,7 +207,7 @@ public sealed class DesktopExecutor(
                     code = "window_too_large";
                     continue;
                 }
-                CheckPatient(rule, act.Patient, request.PatientRef, after.Nodes);
+                PatientChecks.Count(rule, act.Patient, request.PatientRef, after.Nodes);
                 if (!Holds(after.Nodes, act.Readback)) continue;
                 // A person's own typing could have made it true.
                 if (presence.TakeoverCount != takeovers) return DesktopOutcome.Uncertain("human_takeover");
@@ -267,70 +265,9 @@ public sealed class DesktopExecutor(
             && string.Equals(rule.PublisherThumbprint, publisher, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>At least two different identifiers, every one of them read where the policy says it is shown, all matching.</summary>
-    private static int? CheckPatient(AppRule rule, PatientCheck? check, string? patientRef, IReadOnlyList<NocaNode> nodes)
-    {
-        if (check is not { } patient)
-        {
-            if (rule.PatientContext) throw new ProtocolException("patient_required");
-            return null;
-        }
-        if (patient.PatientRef != patientRef) throw new ProtocolException("patient_not_leased");
-        if (patient.Identifiers.Select(item => item.Kind).Distinct().Count() < 2) throw new ProtocolException("patient_identifiers_too_few");
-        foreach (var identifier in patient.Identifiers)
-        {
-            if (!rule.PatientIdentifiers.TryGetValue(identifier.Kind, out var locator))
-                throw new ProtocolException("patient_identifier_unknown");
-            var shown = Shown(One(nodes, locator));
-            var expected = Normal(identifier.Kind, identifier.Expected);
-            if (expected.Length == 0 || shown is null || Normal(identifier.Kind, shown) != expected)
-                throw new ProtocolException("patient_mismatch");
-        }
-        return patient.Identifiers.Count;
-    }
-
-    private static string Normal(string kind, string value)
-    {
-        var text = string.Join(' ', value.Normalize(NormalizationForm.FormKC).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        if (kind != "dob") return text.ToUpperInvariant();
-        return DateOnly.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : "";
-    }
-
-    private static string? Shown(NocaNode node) => node.Protected ? null : node.Value ?? node.Text ?? node.Name;
-
-    private static NocaNode One(IReadOnlyList<NocaNode> nodes, ControlLocator locator)
-    {
-        var found = Find(nodes, locator);
-        return found.Count switch
-        {
-            1 => found[0],
-            0 => throw new ProtocolException("control_missing"),
-            _ => throw new ProtocolException("control_ambiguous"),
-        };
-    }
-
-    private static List<NocaNode> Find(IReadOnlyList<NocaNode> nodes, ControlLocator locator)
-    {
-        var byRef = nodes.ToDictionary(node => node.Ref);
-        return [.. nodes.Where(node =>
-            (string.Equals(node.Role, locator.Role, StringComparison.OrdinalIgnoreCase)
-                || (locator.Role == "field" && node.Value is { } value && value != node.Name))
-            && string.Equals(node.Name?.Trim() ?? "", locator.Name.Trim(), StringComparison.Ordinal)
-            && (locator.Within is null || Ancestors(node, byRef).Any(parent => parent.Name?.Trim() == locator.Within.Trim())))];
-    }
-
-    private static IEnumerable<NocaNode> Ancestors(NocaNode node, Dictionary<string, NocaNode> byRef)
-    {
-        // Bounded: a controller that answers with a cycle of parents must not hang the check.
-        for (var i = 0; i < 64 && node.ParentRef is { } parent && byRef.TryGetValue(parent, out var next); i++)
-            yield return node = next;
-    }
-
     private static bool Holds(IReadOnlyList<NocaNode> nodes, Readback readback)
     {
-        var found = Find(nodes, readback.Control);
+        var found = Controls.Find(nodes, readback.Control);
         return readback.Expect switch
         {
             "absent" => found.Count == 0,

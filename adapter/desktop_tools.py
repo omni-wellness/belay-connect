@@ -53,7 +53,8 @@ SAY = {
     "computer_locked_or_stopped": "The computer is locked, or Belay was stopped there. Ask the person.",
     "computer_unreachable": "That computer cannot be reached now.",
     "patient_needed": "This program shows patient records, and no patient is chosen for this request.",
-    "patient_identifiers_too_few": "Belay has no birth date or record number for this patient to check the chart by, so nothing was done.",
+    "patient_identifiers_too_few": "Belay's record of this patient lacks something the clinic checks a chart by, so nothing was done. Ask the person to complete it.",
+    "patient_checks_invalid": "The clinic's settings for checking a chart in this program need to be saved again by an administrator. Nothing was done.",
     "app_not_allowed": "The clinic does not allow that program.",
     "blocked": "The clinic or the person at that computer has blocked this from Belay, so it was not read or used. Do not look for another way to it.",
 }

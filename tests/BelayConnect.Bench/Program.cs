@@ -83,11 +83,10 @@ internal sealed class Session : IAsyncDisposable
             1,
             [new AppRule(
                 "records", "Synthetic Records", "SyntheticRecords.exe", SyntheticEhr.Publisher, true,
-                new Dictionary<string, ControlLocator>
-                {
-                    ["mrn"] = new(real.Length == 3 ? "text" : "edit", "MRN", "Patient"),
-                    ["dob"] = new(real.Length == 3 ? "text" : "edit", "Date of birth", "Patient"),
-                },
+                [
+                    new IdentityCheck("mrn", "mrn", new(real.Length == 3 ? "text" : "edit", "MRN", "Patient")),
+                    new IdentityCheck("dob", "dob", new(real.Length == 3 ? "text" : "edit", "Date of birth", "Patient")),
+                ],
                 ["set_text", "press", "focus", "select", "expand"], [], [])],
             new EgressRule(true, 500, 500, []), false, 600);
         _processor = new CommandProcessor(
