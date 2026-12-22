@@ -236,7 +236,7 @@ public sealed class DesktopExecutor(
     /// </summary>
     private async Task<string> SameWindowAsync(NocaWindow window, bool alone, CancellationToken ct)
     {
-        var found = (await noca.WindowsAsync(true, ct)).Where(other => Alike(other, window)).ToList();
+        var found = (await noca.WindowsAsync(true, window.ProcessId, ct)).Where(other => Alike(other, window)).ToList();
         if (!alone || found.Count > 1) throw new ProtocolException("window_ambiguous");
         return found.Count == 1 ? found[0].RootId : throw new ProtocolException("window_changed");
     }

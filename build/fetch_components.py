@@ -62,6 +62,7 @@ def main() -> None:
             (folder / "LICENSE.txt").write_bytes(files.read(pinned["license_member"]))
             if name == "noca":
                 (folder / "THIRD-PARTY.txt").write_bytes(files.read("THIRD-PARTY.txt"))
+                (folder / "NOTICE.txt").write_bytes(files.read("NOTICE"))
         print(f"{name} {pinned['version']} ok")
 
 

@@ -19,7 +19,7 @@ public enum Dispatch { Sent, NotSent, Unknown }
 public interface INoca
 {
     /// <summary>The controller names a window differently to each credential, so an id from one list means nothing with the other.</summary>
-    Task<IReadOnlyList<NocaWindow>> WindowsAsync(bool forAction, CancellationToken ct);
+    Task<IReadOnlyList<NocaWindow>> WindowsAsync(bool forAction, int? processId, CancellationToken ct);
     Task<NocaSnapshot> SnapshotAsync(string rootId, bool forAction, int maxNodes, CancellationToken ct);
     Task<Dispatch> ActAsync(string stateId, string reference, string action, string? text, string idempotencyKey, CancellationToken ct);
 }
@@ -32,9 +32,9 @@ public sealed class NocaClient(HttpClient http, Func<string> observeToken, Func<
 {
     private const int MaxResponse = 32 * 1024 * 1024;
 
-    public async Task<IReadOnlyList<NocaWindow>> WindowsAsync(bool forAction, CancellationToken ct)
+    public async Task<IReadOnlyList<NocaWindow>> WindowsAsync(bool forAction, int? processId, CancellationToken ct)
     {
-        var data = await ReadAsync(HttpMethod.Get, "/accessibility/windows?limit=200", null, Token(forAction), ct);
+        var data = await ReadAsync(HttpMethod.Get, "/accessibility/windows?limit=200" + (processId is { } pid ? $"&pid={pid}" : ""), null, Token(forAction), ct);
         // More windows than were listed: a second one like the target could be among them.
         if (Flag(data, "truncated")) throw new ProtocolException("too_many_windows");
         return [.. Array(data, "roots").Select(root => new NocaWindow(
@@ -223,7 +223,7 @@ public sealed class NocaClient(HttpClient http, Func<string> observeToken, Func<
 /// <summary>The screen as the controller's observing credential sees it: where there is no other reader (docs/VERIFICATION.md).</summary>
 public sealed class NocaScreen(INoca noca) : IScreen
 {
-    public Task<IReadOnlyList<NocaWindow>> WindowsAsync(CancellationToken ct) => noca.WindowsAsync(false, ct);
+    public Task<IReadOnlyList<NocaWindow>> WindowsAsync(CancellationToken ct) => noca.WindowsAsync(false, null, ct);
     public Task FrontAsync(string windowId, CancellationToken ct) => Task.CompletedTask;
     public Task<NocaSnapshot> ReadAsync(string windowId, int maxNodes, CancellationToken ct) => noca.SnapshotAsync(windowId, false, maxNodes, ct);
 }

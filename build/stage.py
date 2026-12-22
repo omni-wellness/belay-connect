@@ -75,7 +75,7 @@ def main() -> None:
             raise SystemExit(f"{name}: not the pinned file; run build/fetch_components.py")
         (stage / target).parent.mkdir(exist_ok=True)
         shutil.copyfile(source, stage / target)
-        for notice in ("LICENSE.txt", "THIRD-PARTY.txt"):
+        for notice in ("LICENSE.txt", "NOTICE.txt", "THIRD-PARTY.txt"):
             if (chosen.vendor / name / notice).exists():
                 (stage / "licenses" / name).mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(chosen.vendor / name / notice, stage / "licenses" / name / notice)

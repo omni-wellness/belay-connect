@@ -8,14 +8,14 @@
     "license_member": "wireguard-nt/LICENSE.txt"
   },
   "noca": {
-    "version": "0.0.1",
-    "url": "https://github.com/NVIDIA/NOCA/releases/download/v0.0.1/noca-controllers-windows-v0.0.1.zip",
-    "archive_sha256": "a28ea8b74302e3c8bb3e8ecfc5b8b4ce4b81b47ebcf7926bd1fc136e9c2e03ac",
-    "manifest_url": "https://github.com/NVIDIA/NOCA/releases/download/v0.0.1/noca-controllers-windows-v0.0.1.zip.manifest.json",
-    "manifest_public_key": "MCowBQYDK2VwAyEA9TBbuQpfpaO2wdItqGfxe3Q88shqgPD0wSCEMd0DQyw=",
-    "source_commit": "9f8e5467dd15b950cb00017c225e88d0e4275787",
+    "version": "0.0.1-belay.1",
+    "url": "https://github.com/omni-wellness/NOCA/releases/download/belay.1/noca-controllers-windows-belay.1.zip",
+    "archive_sha256": "a9249e53eaacdc1c796e1887fa9a4ed7a6e2751a704b0a302f842d955199315d",
+    "repository": "omni-wellness/NOCA",
+    "workflow": ".github/workflows/build-controllers.yml",
+    "source_commit": "d704dfa5022beb9f837f472012817e4014e2ddc9",
     "member": "computer_controller.exe",
-    "sha256": "c736ddd05407199a3a0a97e7974d29fc73af80db27dc869491b7b3bf600bd740",
+    "sha256": "1f67d6c1db4840372d5e90ff3a9782d9e4ae8564de8f5ef203ea4e298e821481",
     "license_member": "LICENSE"
   }
 }

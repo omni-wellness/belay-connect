@@ -122,8 +122,11 @@ public sealed class SyntheticNoca : IAsyncDisposable
         _app = app;
         app.MapGet("/accessibility/windows", (HttpContext http) => Guard(http, principal => Ok(new JsonObject
         {
-            ["roots"] = new JsonArray(Root(Id(principal, "root-ehr"), SyntheticEhr.Pid, ehr.Title),
-                Root(Id(principal, "root-mail"), SyntheticEhr.OtherPid, "Inbox - private mail")),
+            ["roots"] = new JsonArray([.. new[]
+            {
+                (Id: "root-ehr", Pid: SyntheticEhr.Pid, ehr.Title), (Id: "root-mail", Pid: SyntheticEhr.OtherPid, Title: "Inbox - private mail"),
+            }.Where(window => http.Request.Query["pid"] is not [{ } only] || only == window.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Select(window => Root(Id(principal, window.Id), window.Pid, window.Title))]),
             ["truncated"] = false,
         })));
         app.MapPost("/accessibility/snapshot", async (HttpContext http) =>

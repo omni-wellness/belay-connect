@@ -6,7 +6,7 @@ Reviewed 21 December 2026 from the texts named here. This is an engineering read
 | --- | --- | --- | --- | --- |
 | WireGuardNT `wireguard.dll` | 1.1 | WireGuard LLC Prebuilt Binaries License | Shipped unmodified, loaded and called only through `wireguard.h`'s API | Allowed "alongside other software that uses the Software only via the Permitted API" (3d). Licence shipped. Not renamed or modified. No endorsement implied |
 | `wireguard.h` | 1.1 | GPL-2.0 **or** MIT | Structure layouts written from it | Used under MIT |
-| NOCA Computer Controller | 0.0.1, Omni Wellness fork | Apache-2.0 | Built from our public fork and run as a separate process. One change: Windows properties are read in one request instead of one each | Licence and `THIRD-PARTY.txt` shipped; attribution and the fact of modification in `NOTICE`; the changed file says so |
+| NOCA Computer Controller | 0.0.1-belay.1, Omni Wellness fork | Apache-2.0 | Built from our public fork and run as a separate process. Changes: Windows properties are read in one request, and one program's windows are listed directly | Licence and `THIRD-PARTY.txt` shipped; attribution and the fact of modification in `NOTICE`; the changed file says so |
 | BouncyCastle.Cryptography | 2.6.2 | MIT | Linked | Listed here and in the BOM |
 | QRCoder | 1.7.0 | MIT | Linked | Same |
 | .NET runtime, ASP.NET Core, WPF | 10.0 | MIT | Shipped, self-contained | Same |
