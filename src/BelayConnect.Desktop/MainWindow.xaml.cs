@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using BelayConnect.Core;
 using BelayConnect.Protocol;
@@ -13,11 +14,13 @@ public partial class MainWindow : Window
     private readonly Controller _controller;
     private string? _shownLink;
     private string _askProblem = "";
+    private string? _shownState;
 
     public MainWindow(Controller controller)
     {
         _controller = controller;
         InitializeComponent();
+        Icon = App.Picture();
         Show(controller.Status);
         controller.Changed += status => Dispatcher.BeginInvoke(() => Show(status));
         // Closing the window leaves Belay as it is, in the notification area.
@@ -36,14 +39,25 @@ public partial class MainWindow : Window
         {
             (Headline.Text, Detail.Text) = ("Belay Connect isn't running", "Restart this computer. If that doesn't help, install Belay Connect again.");
             ConsentPanel.Visibility = PairPanel.Visibility = LivePanel.Visibility = Visibility.Collapsed;
+            Dot.Fill = (Brush)FindResource("Off");
             return;
         }
+        // What went wrong before belongs to how things stood then.
+        if (_shownState != status.State) (_shownState, _askProblem) = (status.State, "");
         var needsConsent = !status.ConsentGiven;
         var pairing = !needsConsent && status.State is AgentStates.NotEnrolled or AgentStates.Enrolling or AgentStates.Revoked or AgentStates.Broken;
         ConsentPanel.Visibility = When(needsConsent);
         PairPanel.Visibility = When(pairing && !needsConsent);
         LivePanel.Visibility = When(!needsConsent && !pairing);
         (Headline.Text, Detail.Text) = Words(status, needsConsent);
+        // Beside the words, never instead of them.
+        Dot.Fill = (Brush)FindResource(needsConsent || pairing ? "Off" : status switch
+        {
+            { CheckNeeded: true } or { Hold.Length: > 0 } => "Waiting",
+            { State: AgentStates.On, Connected: true } => "Accent",
+            _ => "Off",
+        });
+        TaskBox.BorderBrush = (Brush)FindResource(status.CheckNeeded || status.Hold.Length > 0 ? "Waiting" : "Accent");
 
         PairButton.Visibility = When(status.Enrollment is null);
         CodePanel.Visibility = When(status.Enrollment is not null);
@@ -111,7 +125,9 @@ public partial class MainWindow : Window
         _ => ("Ready", "Belay can work here when you ask it to."),
     };
 
-    private async void Ask(string name, object? body = null)
+    private async void Ask(string name, object? body = null) => await AskedAsync(name, body);
+
+    private async Task AskedAsync(string name, object? body = null)
     {
         Problem.Text = _askProblem = "";
         if (await _controller.TellAsync(name, body)) return;
@@ -122,7 +138,13 @@ public partial class MainWindow : Window
 
     private void Block(object sender, RoutedEventArgs e) => new BlocksWindow(_controller) { Owner = this }.ShowDialog();
     private void Agree(object sender, RoutedEventArgs e) => Ask(IpcNames.Consent, new Answer(true));
-    private void Pair(object sender, RoutedEventArgs e) => Ask(IpcNames.Enroll, new EnrollRequest(Environment.MachineName));
+    private async void Pair(object sender, RoutedEventArgs e)
+    {
+        // Belay is asked over the internet, which can take a while. Without a word the button would be pressed again.
+        (PairButton.IsEnabled, PairButton.Content) = (false, "Getting a code…");
+        await AskedAsync(IpcNames.Enroll, new EnrollRequest(Environment.MachineName));
+        (PairButton.IsEnabled, PairButton.Content) = (true, "Pair this computer");
+    }
     private void Resume(object sender, RoutedEventArgs e) => Ask(IpcNames.Resume);
     private void Checked(object sender, RoutedEventArgs e) => Ask(IpcNames.Checked);
     private void Pause(object sender, RoutedEventArgs e) => Ask(IpcNames.Pause);

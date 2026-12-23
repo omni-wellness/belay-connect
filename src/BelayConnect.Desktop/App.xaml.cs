@@ -82,6 +82,13 @@ public partial class App : Application
         return ask.ShowDialog() == true && !ct.IsCancellationRequested;
     }).Task;
 
+    /// <summary>The same mark for the windows and the taskbar.</summary>
+    internal static System.Windows.Media.ImageSource Picture()
+    {
+        using var mark = Mark("#0B6B57");
+        return System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(mark.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+    }
+
     private static Drawing.Icon Mark(string color)
     {
         using var bitmap = new Drawing.Bitmap(32, 32);

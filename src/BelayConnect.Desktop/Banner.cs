@@ -15,15 +15,20 @@ internal sealed class Banner : Window
     {
         (WindowStyle, ResizeMode, ShowInTaskbar, ShowActivated, Topmost, Focusable) = (WindowStyle.None, ResizeMode.NoResize, false, false, true, false);
         (Width, SizeToContent, Background, IsHitTestVisible) = (320, SizeToContent.Height, Brushes.White, false);
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         Content = new Border
         {
-            BorderBrush = (Brush)Application.Current.Resources["Line"], BorderThickness = new Thickness(1), Padding = new Thickness(16),
-            Child = new StackPanel
+            BorderBrush = (Brush)Application.Current.Resources["Line"], BorderThickness = new Thickness(1),
+            Child = new Border
             {
-                Children =
+                BorderBrush = (Brush)Application.Current.Resources["Accent"], BorderThickness = new Thickness(4, 0, 0, 0), Padding = new Thickness(14),
+                Child = new StackPanel
                 {
-                    new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold },
-                    new TextBlock { Text = text, Margin = new Thickness(0, 4, 0, 0) },
+                    Children =
+                    {
+                        new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold },
+                        new TextBlock { Text = text, Margin = new Thickness(0, 4, 0, 0), Foreground = (Brush)Application.Current.Resources["Quiet"] },
+                    },
                 },
             },
         };
