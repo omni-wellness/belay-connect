@@ -10,6 +10,8 @@
       <RegistrySearch Id="Build" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
     </Property>
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="belay.ico" SourceFile="$(Stage)\BelayConnect.exe" />
+    <Property Id="ARPPRODUCTICON" Value="belay.ico" />
     <Property Id="ARPHELPLINK" Value="https://omni-wellness.org" />
 
     <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Belay Connect" /></StandardDirectory>
@@ -33,7 +35,7 @@
       </Component>
       <Component Id="DesktopComponent" Directory="INSTALLFOLDER" Bitness="always64">
         <File Id="DesktopExe" Source="$(Stage)\BelayConnect.exe" KeyPath="yes">
-          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Belay Connect" Advertise="yes" />
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Belay Connect" Advertise="yes" Icon="belay.ico" />
         </File>
         <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="BelayConnect" Type="string" Value="&quot;[#DesktopExe]&quot; --background" />
       </Component>

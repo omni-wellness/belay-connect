@@ -12,6 +12,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>belay.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);CA1416;CA1001;CA1822;WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>

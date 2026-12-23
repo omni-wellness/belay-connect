@@ -146,7 +146,8 @@
     },
     "MainWindow": {
       "_askProblem": "Shown",
-      "_shownLink": "Shown"
+      "_shownLink": "Shown",
+      "_shownState": "Shown: how things stood when it was last drawn"
     },
     "BlocksWindow": {
       "_blocks": "Shown: the list being edited",

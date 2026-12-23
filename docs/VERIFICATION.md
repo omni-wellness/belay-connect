@@ -14,6 +14,27 @@
 | How well a model uses it | a made-up record program, since removed, before the autonomy modes were added: 12 tasks, Haiku 5.5 and Sonnet 5.5, 5 runs each | 60/60 each; one of two held-out tasks failed all 10 |
 | Reproducible staging | `build/reproduce.sh`, same computer, two directories | Identical |
 
+## The installed app again, 22 December 2026
+
+An unsigned build of this version on the same Windows 11 laptop, with Belay's real API, the gateway's real files and a real tunnel, both on another
+computer. A plain form with a made-up name and birth date, in Chrome under its own name and certificate, which an administrator had allowed.
+
+| | Result |
+| --- | --- |
+| Install, an update over it, uninstall | Clean. Compared with the lists taken before, only the kept activity record remained |
+| Pairing | A wrong number refused, the right one accepted, online 3 to 6 s later |
+| Another person's form open | Read and write refused |
+| Fill in, press, read back | Verified, 0.4 to 1.1 s each |
+| Sign, delete, the address bar | Left to a person; asked for approval and then done once; refused |
+| Live view | A picture in 50 to 115 ms after the first. A person took over, signed and gave it back, and Belay ending its task meanwhile did not take it from them |
+| Pause, then Belay ends its task and asks for another | Refused until "Let Belay continue" |
+| Stop, a restart of the service, then "Turn Belay back on" | Stopped throughout, nothing listening; then a new task |
+| The mouse moved by a script | Belay held until let go on |
+| Disconnected by an administrator | Said so within 20 s, and out of the tunnel |
+| What was recorded | No name, birth date or typed text |
+
+Not done here: locking the computer, sleep, a program other than Chrome, a phone.
+
 ## On Windows
 
 | | Result |
@@ -51,7 +72,7 @@ made, reported uncertain, and changes stop until a person checks.
 
 - **Locking, signing out, sleep and fast user switching.** Written and tested without Windows; not done on the laptop.
 - **Updating itself.** There is no release key or signing certificate, so no update can be offered.
-- **Any real clinical program,** and how it names its controls. **Windows 10.** Remote desktop sessions are not supported.
+- **The installed app with a program other than Chrome** since these changes. **Any real clinical program,** and how it names its controls. **Windows 10.** Remote desktop sessions are not supported.
 - **The live view on Windows 10,** which has no way to capture without a coloured frame: the program paints itself there, as
   before. A screen that has turned itself off, and programs that ignore display scaling, with the new capture.
 - **A protected window in front,** such as Task Manager started by an administrator. Windows does not let Belay Connect bring
