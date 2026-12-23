@@ -23,6 +23,7 @@ public sealed class Controller : IAsyncDisposable
     private IHandsProcess? _hands;
     private DesktopExecutor? _executor;
     private string _address = "";
+    private bool _leave; // What the service last said, less what was stopped here. Hands started in the middle of a task get it too.
     private long _quietFrom;
 
     public AgentStatus? Status { get; private set; }
@@ -65,7 +66,7 @@ public sealed class Controller : IAsyncDisposable
                 // Tried again below; until then the window says the service is not there.
             }
             _peer = null;
-            CloseController();
+            StopNow();
             Set(null);
             await Task.Delay(1500);
         }
@@ -111,6 +112,7 @@ public sealed class Controller : IAsyncDisposable
                 _executor = new DesktopExecutor(
                     new WindowsScreen(_presence), _hands.Hands, processes, _presence, TimeProvider.System, new LiveView(processes, _presence));
                 _address = wanted.Address;
+                if (_leave) GiveLeave();
             }
             catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
             {
@@ -141,6 +143,12 @@ public sealed class Controller : IAsyncDisposable
         }
     }
 
+    private void GiveLeave()
+    {
+        _hands?.MayAct(true);
+        _executor?.Allow();
+    }
+
     private async Task<object?> HandleAsync(string name, JsonElement body, CancellationToken ct)
     {
         switch (name)
@@ -163,20 +171,30 @@ public sealed class Controller : IAsyncDisposable
 
     private void Suspend(string reason)
     {
-        if (reason.Length > 0)
+        if (reason.Length > 0) _executor?.Suspend(); // At once, whatever else is being done here.
+        lock (_gate)
         {
-            _executor?.Suspend();
-            _hands?.MayAct(false);
-            return;
+            _leave = reason.Length == 0;
+            if (!_leave)
+            {
+                _hands?.MayAct(false);
+                return;
+            }
+            // The hand that pressed "Allow" is still on the mouse.
+            _quietFrom = Environment.TickCount64 + 1500;
+            GiveLeave();
         }
-        // The hand that pressed "Allow" is still on the mouse.
-        _quietFrom = Environment.TickCount64 + 1500;
-        _hands?.MayAct(true);
-        _executor?.Allow();
     }
 
     /// <summary>Stop, felt at once: the controller ends here before the service is even asked.</summary>
-    public void StopNow() => CloseController();
+    public void StopNow()
+    {
+        lock (_gate)
+        {
+            _leave = false;
+            CloseController();
+        }
+    }
 
     private async Task WatchAsync()
     {

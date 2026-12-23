@@ -10,7 +10,7 @@ public sealed record EndpointIdentity(string EndpointId, string OrganizationId);
 /// approval. Only then does the desktop side see it, and it judges again what only it can see.
 /// </summary>
 public sealed class CommandProcessor(
-    EndpointIdentity identity, TrustedClock clock, LeaseBook leases, ReceiptLog receipts, ISecretStore store,
+    EndpointIdentity identity, TrustedClock clock, Desk desk, ReceiptLog receipts, ISecretStore store,
     IDesktopChannel desktop, Func<IReadOnlyDictionary<string, byte[]>> commandKeys,
     Func<IReadOnlyDictionary<string, byte[]>> approvalKeys, Func<EndpointPolicy?> policy, Func<SigningKey> key) : IDisposable
 {
@@ -34,9 +34,20 @@ public sealed class CommandProcessor(
             throw new ProtocolException("wrong_endpoint");
 
         if (body.Command.Kind == Kinds.ViewFrame) return await PictureAsync(body, ct);
-        // A person takes over at once; what Belay is in the middle of ends at its next check, and is waited for.
         var person = body.Command.Kind is Kinds.PersonBegin or Kinds.PersonInput or Kinds.PersonEnd;
-        if (body.Command.Kind == Kinds.PersonBegin) desktop.Suspend("person_in_control");
+        if (body.Command.Kind == Kinds.PersonBegin)
+        {
+            // A person takes over at once; what Belay is in the middle of ends at its next check, and is waited for below. Only
+            // after every check of the asking: one that is refused holds nothing up.
+            try
+            {
+                Begin(body);
+            }
+            catch (ProtocolException e)
+            {
+                return Recorded(envelope, body, DesktopOutcome.Refused(e.Code), null, null);
+            }
+        }
         // One at a time. A second command waits for nothing: it is refused, so two runs never interleave.
         if (!await _one.WaitAsync(person ? 15_000 : 0, ct)) return Answer(body, DesktopOutcome.Refused("busy"), receipts.Hash);
         try
@@ -52,18 +63,23 @@ public sealed class CommandProcessor(
             {
                 outcome = DesktopOutcome.Refused(e.Code);
             }
-            clock.TryNow(out var at);
-            var act = body.Command.Act;
-            var hash = receipts.Append(
-                body.Command.Kind, outcome.Outcome == Outcomes.Ok ? "ok" : outcome.Outcome + ":" + outcome.Code, at, body.LeaseId,
-                Digests.Sha256Hex(Wire.UnB64(envelope.Payload)), act?.AppId ?? body.Command.Observe?.AppId,
-                act?.Action ?? body.Command.Input?.Type, approvalId, outcome.IdentifiersMatched, who);
-            return Answer(body, outcome, hash);
+            return Recorded(envelope, body, outcome, approvalId, who);
         }
         finally
         {
             _one.Release();
         }
+    }
+
+    private SignedEnvelope Recorded(SignedEnvelope envelope, CommandBody body, DesktopOutcome outcome, string? approvalId, string? who)
+    {
+        clock.TryNow(out var at);
+        var act = body.Command.Act;
+        var hash = receipts.Append(
+            body.Command.Kind, outcome.Outcome == Outcomes.Ok ? "ok" : outcome.Outcome + ":" + outcome.Code, at, body.LeaseId,
+            Digests.Sha256Hex(Wire.UnB64(envelope.Payload)), act?.AppId ?? body.Command.Observe?.AppId,
+            act?.Action ?? body.Command.Input?.Type, approvalId, outcome.IdentifiersMatched, who);
+        return Answer(body, outcome, hash);
     }
 
     private (long Now, EndpointPolicy Rules) Judge(CommandBody body)
@@ -98,7 +114,7 @@ public sealed class CommandProcessor(
         try
         {
             var (now, rules) = Judge(body);
-            var lease = leases.Require(body.LeaseId, now);
+            var lease = desk.Require(body.LeaseId, now);
             var person = Person(body, now);
             if (rules.Live is not (Live.Watch or Live.Control)) throw new ProtocolException("live_view_off");
             if (_watching != (lease.Id, person.Person))
@@ -110,7 +126,7 @@ public sealed class CommandProcessor(
             if (outcome.Frame is { } frame)
                 outcome = outcome with
                 {
-                    Frame = frame with { Holder = leases.Hold switch { HoldReason.None => "belay", HoldReason.UsedFromBelay => "from_belay", _ => "here" } },
+                    Frame = frame with { Holder = desk.Standing.Hold switch { HoldReason.None => "belay", HoldReason.UsedFromBelay => "from_belay", _ => "here" } },
                 };
         }
         catch (ProtocolException e)
@@ -126,27 +142,41 @@ public sealed class CommandProcessor(
 
     private (string Lease, string Person) _watching;
 
-    private async Task<(DesktopOutcome, string?)> PersonAsync(CommandBody body, CancellationToken ct)
+    private (long Now, EndpointPolicy Rules, Lease Lease, PersonBody Person) Asked(CommandBody body)
     {
         var (now, rules) = Judge(body);
-        var lease = leases.Require(body.LeaseId, now);
-        leases.Spend(lease.Id, body.Seq);
+        var lease = desk.Require(body.LeaseId, now);
+        desk.Spend(lease.Id, body.Seq);
         var person = Person(body, now);
         if (rules.Live != Live.Control) throw new ProtocolException("live_view_off");
         if (!lease.Scopes.Contains(Scopes.Act)) throw new ProtocolException("scope_missing");
+        return (now, rules, lease, person);
+    }
+
+    private void Begin(CommandBody body)
+    {
+        var (now, rules, lease, person) = Asked(body);
+        desk.BeginPerson(lease.Id, person.Person, person.Name);
+        desk.Renew(lease.Id, rules.MaxLeaseSeconds, now, rules.MaxLeaseSeconds);
+    }
+
+    private async Task<(DesktopOutcome, string?)> PersonAsync(CommandBody body, CancellationToken ct)
+    {
+        if (body.Command.Kind == Kinds.PersonBegin)
+        {
+            // Taken above. Somebody at the computer may have come first while Belay's step was waited for.
+            var grant = Person(body, Judge(body).Now);
+            desk.RequirePerson(body.LeaseId, grant.Person);
+            return (new DesktopOutcome(Outcomes.Ok, "ok"), grant.Person);
+        }
+        var (now, rules, lease, person) = Asked(body);
         switch (body.Command.Kind)
         {
-            case Kinds.PersonBegin:
-                desktop.Suspend("person_in_control");
-                leases.BeginPerson(lease.Id, person.Person, person.Name);
-                leases.Renew(lease.Id, rules.MaxLeaseSeconds, now, rules.MaxLeaseSeconds);
-                return (new DesktopOutcome(Outcomes.Ok, "ok"), person.Person);
             case Kinds.PersonEnd:
-                leases.EndPerson(lease.Id, person.Person);
-                desktop.Allow();
+                desk.EndPerson(lease.Id, person.Person);
                 return (new DesktopOutcome(Outcomes.Ok, "ok"), person.Person);
             default:
-                leases.RequirePerson(lease.Id, person.Person);
+                desk.RequirePerson(lease.Id, person.Person);
                 if (body.Command.Input is null) throw new ProtocolException("malformed");
                 return (await SendAsync(body, lease, rules, null, now, ct), person.Person);
         }
@@ -166,31 +196,30 @@ public sealed class CommandProcessor(
             var high = store.Read(LeaseHighWater) is { } bytes ? BitConverter.ToInt64(bytes) : 0;
             if (body.IssuedAt <= high) throw new ProtocolException("replayed");
             if (!desktop.Ready) throw new ProtocolException("desktop_unavailable");
-            if (leases.Current is { } held && held.ExpiresAt > now) throw new ProtocolException("lease_held");
+            desk.RequireFree(terms.Scopes.Contains(Scopes.Act), now);
             store.Write(LeaseHighWater, BitConverter.GetBytes(body.IssuedAt));
             if (rules.AskBeforeEachTask && !await desktop.AskToStartAsync(terms.Purpose, ct))
                 throw new ProtocolException("declined_here");
             if (!clock.TryNow(out now) || body.ExpiresAt <= now) throw new ProtocolException("expired");
-            leases.Acquire(body.LeaseId, terms, body.Seq, now, rules.MaxLeaseSeconds);
-            desktop.Allow();
+            // Judged again in this: a person may have locked or stopped the computer while they were asked.
+            desk.Acquire(body.LeaseId, terms, body.Seq, now, rules.MaxLeaseSeconds);
             return (new DesktopOutcome(Outcomes.Ok, "ok"), null);
         }
 
-        var lease = leases.Require(body.LeaseId, now);
-        leases.Spend(lease.Id, body.Seq);
+        var lease = desk.Require(body.LeaseId, now);
+        desk.Spend(lease.Id, body.Seq);
         switch (command.Kind)
         {
             case Kinds.LeaseRenew:
-                leases.RequireAuthority(lease.Id, Scopes.Observe);
-                leases.Renew(lease.Id, command.Lease?.TtlSeconds ?? 0, now, rules.MaxLeaseSeconds);
+                desk.RequireAuthority(lease.Id, Scopes.Observe);
+                desk.Renew(lease.Id, command.Lease?.TtlSeconds ?? 0, now, rules.MaxLeaseSeconds);
                 return (new DesktopOutcome(Outcomes.Ok, "ok"), null);
             case Kinds.LeaseRelease:
-                desktop.Suspend("released");
-                leases.End(lease.Id);
+                desk.Release(lease.Id);
                 return (new DesktopOutcome(Outcomes.Ok, "ok"), null);
             case Kinds.Windows:
             case Kinds.Window:
-                leases.RequireAuthority(lease.Id, Scopes.Observe);
+                desk.RequireAuthority(lease.Id, Scopes.Observe);
                 if (command.Kind == Kinds.Window && command.Observe is null) throw new ProtocolException("malformed");
                 if (command.Observe?.Patient is { } shown && shown.PatientRef != lease.PatientRef)
                     throw new ProtocolException("patient_not_leased");
@@ -206,7 +235,7 @@ public sealed class CommandProcessor(
         CommandBody body, Lease lease, EndpointPolicy rules, long now, CancellationToken ct)
     {
         var act = body.Command.Act ?? throw new ProtocolException("malformed");
-        leases.RequireAuthority(lease.Id, Scopes.Act);
+        desk.RequireAuthority(lease.Id, Scopes.Act);
         var rule = rules.Apps.FirstOrDefault(app => app.AppId == act.AppId) ?? throw new ProtocolException("app_not_allowed");
         if (act.Patient is { } patient && patient.PatientRef != lease.PatientRef) throw new ProtocolException("patient_not_leased");
 
@@ -220,20 +249,23 @@ public sealed class CommandProcessor(
         }
 
         // From here the action may take effect. The mark is lifted only by a verified result or a definite "not sent".
-        leases.MarkUncertain();
-        DesktopOutcome outcome;
+        desk.BeginAct(lease.Id);
+        var ended = Happening.ActUnproved;
         try
         {
-            outcome = await SendAsync(body, lease, rules, digest, now, ct);
+            var outcome = await SendAsync(body, lease, rules, digest, now, ct);
+            if (outcome.Outcome is Outcomes.Verified or Outcomes.Refused) ended = Happening.ActProved;
+            return (outcome, approvalId);
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or ProtocolException or TimeoutException)
         {
-            outcome = DesktopOutcome.Uncertain("desktop_lost");
+            return (DesktopOutcome.Uncertain("desktop_lost"), approvalId);
         }
-        if (outcome.Outcome is Outcomes.Verified or Outcomes.Refused) leases.ClearUncertain();
-        else desktop.Suspend("check_needed");
-        leases.StepOver();
-        return (outcome, approvalId);
+        finally
+        {
+            // Whatever ended it. A step left as "being made" would block all others with nothing for a person to press.
+            desk.Try(ended);
+        }
     }
 
     private string SpendApproval(SignedEnvelope? envelope, string digest, long now)

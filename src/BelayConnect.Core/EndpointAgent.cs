@@ -29,8 +29,8 @@ public static class AgentStates
 }
 
 /// <summary>
-/// The endpoint's whole life, on the service side. Everything that can end Belay's access ends it here in one place
-/// (<see cref="HaltAsync"/>); only a person at this computer can turn it back on after a local Stop.
+/// The endpoint's whole life, on the service side. Where it stands is <see cref="Desk"/>'s alone; this does what follows from
+/// it: the tunnel, the listener, the keys and the record.
 /// </summary>
 public sealed class EndpointAgent(
     ISecretStore store, BackendClient backend, ITunnel tunnel, ICommandListener listener, IDesktopChannel desktop,
@@ -39,7 +39,6 @@ public sealed class EndpointAgent(
     private const string SecretsKey = "device-secrets";
     private const string PendingKey = "device-secrets-pending";
     private const string EnrollmentKey = "enrollment";
-    private const string StoppedKey = "stopped-here";
     private const string ConsentKey = "consent";
     private const string BlocksKey = "blocked-here";
     public const int ConsentVersion = 1;
@@ -55,35 +54,33 @@ public sealed class EndpointAgent(
     private volatile EndpointPolicy? _policy;
     private volatile IReadOnlyList<Block> _blocks = [];
     private volatile bool _up;
-    private volatile bool _locked;
-    private volatile string _state = AgentStates.NotEnrolled;
     private EnrollmentView? _view;
     private string? _problem;
     private UpdateManifest? _update;
     private int _disposed;
 
-    public LeaseBook Leases { get; } = new(store);
-    public string State => _state;
+    public Desk Desk { get; } = new(store, desktop);
+    public string State => Desk.Life;
     public ReceiptLog? Receipts => _receipts;
     public UpdateManifest? Update => _update;
     public string? EndpointId => _enrollment?.EndpointId;
 
     public AgentStatus Status()
     {
-        var lease = Leases.Current;
+        var (lease, standing) = (Desk.Current, Desk.Standing);
         var policy = _policy;
         return new AgentStatus(
-            _state, _up && tunnel.Connected, _enrollment?.OrganizationName, store.Read(ConsentKey) is not null, lease?.Purpose,
+            standing.Life, _up && tunnel.Connected, _enrollment?.OrganizationName, store.Read(ConsentKey) is not null, lease?.Purpose,
             lease is null ? [] : [.. lease.Scopes.Order()], policy is null ? [] : [.. policy.Apps.Where(app => !Blocks.HasProgram(Blocks.With(policy, _blocks)!, app.ExecutableName)).Select(app => app.DisplayName)],
-            Leases.Hold switch { HoldReason.HumanTakeover => "you_took_over", HoldReason.PausedHere => "paused",
+            standing.Hold switch { HoldReason.HumanTakeover => "you_took_over", HoldReason.PausedHere => "paused",
                 HoldReason.UsedFromBelay => "used_from_belay", _ => "" },
-            Leases.CheckNeeded, _view, _problem, _update?.Version, Leases.PersonName,
+            standing.Step == Step.Unproved, _view, _problem, _update?.Version, Desk.PersonName,
             [.. (policy?.Apps ?? []).Select(app => new ProgramName(app.DisplayName, app.ExecutableName))], _blocks, policy?.Blocked ?? []);
     }
 
     /// <summary>What the desktop app needs to run the controller, and whether it may run at all right now.</summary>
     public DesktopConfiguration DesktopSettings() =>
-        new(_enrollment?.Tunnel.Address ?? "", 0, _up && !_locked && _state == AgentStates.On);
+        new(_enrollment?.Tunnel.Address ?? "", 0, _up && Desk.Standing is { Life: AgentStates.On, Locked: false });
 
     /// <summary>At boot, before anybody signs in. The tunnel comes up; nothing can be done on a desktop until there is one.</summary>
     public async Task StartAsync(CancellationToken ct)
@@ -91,16 +88,13 @@ public sealed class EndpointAgent(
         await _life.WaitAsync(ct);
         try
         {
-            try
-            {
-                if (store.Read(BlocksKey) is { } blocks) _blocks = Wire.Decode<BlockList>(blocks).Blocks;
-            }
-            catch (ProtocolException)
+            if (BlockedHere() is not { } blocks)
             {
                 // What must be left alone is not known, so nothing is used.
-                _state = AgentStates.Broken;
+                Desk.Try(Happening.Unreadable);
                 return;
             }
+            _blocks = blocks;
             if (store.Read(EnrollmentKey) is not { } enrollment || store.Read(SecretsKey) is not { } secrets) return;
             _secrets = Wire.Decode<DeviceSecrets>(secrets);
             _pending = store.Read(PendingKey) is { } pending ? Wire.Decode<DeviceSecrets>(pending) : null;
@@ -112,17 +106,30 @@ public sealed class EndpointAgent(
             catch (ProtocolException)
             {
                 // An edited receipt file. Belay is not reachable until an administrator enrolls this computer again.
-                _state = AgentStates.Broken;
+                Desk.Try(Happening.Unreadable);
                 return;
             }
-            _state = store.Read(StoppedKey) is null ? AgentStates.On : AgentStates.Stopped;
-            if (Leases.Uncertain) Record("restart", "check_needed");
+            Desk.Load();
+            if (Desk.Uncertain) Record("restart", "check_needed");
         }
         finally
         {
             _life.Release();
         }
-        if (_state == AgentStates.On) await UpAsync(ct);
+        await UpAsync(ct);
+    }
+
+    /// <summary>The list of the person here, or null when it cannot be read.</summary>
+    private IReadOnlyList<Block>? BlockedHere()
+    {
+        try
+        {
+            return store.Read(BlocksKey) is { } blocks ? Wire.Decode<BlockList>(blocks).Blocks : [];
+        }
+        catch (ProtocolException)
+        {
+            return null;
+        }
     }
 
     private void Assemble()
@@ -131,7 +138,7 @@ public sealed class EndpointAgent(
         _receipts = new ReceiptLog(store, receiptPath, enrollment.EndpointId, enrollment.OrganizationId, () => _secrets!.Signing());
         _processor?.Dispose();
         _processor = new CommandProcessor(
-            new EndpointIdentity(enrollment.EndpointId, enrollment.OrganizationId), clock, Leases, _receipts, store, desktop,
+            new EndpointIdentity(enrollment.EndpointId, enrollment.OrganizationId), clock, Desk, _receipts, store, desktop,
             () => Keys("command"), () => Keys("approval"), () => Blocks.With(_policy, _blocks), () => _secrets!.Signing());
     }
 
@@ -143,7 +150,7 @@ public sealed class EndpointAgent(
         await _life.WaitAsync(ct);
         try
         {
-            if (_up || _state != AgentStates.On || store.Read(ConsentKey) is null) return;
+            if (_up || State != AgentStates.On || store.Read(ConsentKey) is null) return;
             var configuration = TunnelConfiguration.From(_enrollment!.Tunnel, _secrets!.TunnelPrivateKey);
             tunnel.Up(configuration);
             try
@@ -165,18 +172,20 @@ public sealed class EndpointAgent(
 
     // ------------------------------------------------------------------------------------------------ commands
 
-    public Task<SignedEnvelope> CommandAsync(SignedEnvelope envelope, CancellationToken ct) =>
-        _state == AgentStates.On && !_locked && _processor is { } processor
+    public Task<SignedEnvelope> CommandAsync(SignedEnvelope envelope, CancellationToken ct)
+    {
+        var standing = Desk.Standing;
+        return standing is { Life: AgentStates.On, Locked: false } && _processor is { } processor
             ? processor.ProcessAsync(envelope, ct)
-            : throw new ProtocolException(_locked ? "session_locked" : "endpoint_off");
+            : throw new ProtocolException(standing.Locked ? "session_locked" : "endpoint_off");
+    }
 
     // ------------------------------------------------------------------------------------------------ enrollment
 
     /// <summary>Asked for by the person at the computer. A second ask replaces the first one's code.</summary>
     public async Task<EnrollmentView> EnrollAsync(string machineLabel, CancellationToken ct)
     {
-        if (_state is not (AgentStates.NotEnrolled or AgentStates.Enrolling or AgentStates.Revoked or AgentStates.Broken))
-            throw new ProtocolException("already_enrolled");
+        if (Desk.Standing.Next(Happening.PairAsked) is null) throw new ProtocolException("already_enrolled");
         if (store.Read(ConsentKey) is null) throw new ProtocolException("consent_needed");
         if (_enrolling is { } old) await old.CancelAsync();
         var secrets = DeviceSecrets.Create();
@@ -185,16 +194,26 @@ public sealed class EndpointAgent(
             1, BackendClient.ClientId, Wire.B64(key.PublicKey), secrets.TunnelPublicKey(), secrets.TlsCertificateText(),
             machineLabel.Trim() is { Length: > 0 } label ? label[..Math.Min(label.Length, 60)] : "Workstation", version,
             time.GetUtcNow().ToUnixTimeMilliseconds(), Nonce())), ct);
-        _view = new EnrollmentView(
+        var view = new EnrollmentView(
             authorization.UserCode,
             Digests.VerificationCode(
                 Wire.B64(key.PublicKey), secrets.TunnelPublicKey(), secrets.TlsCertificateText(), authorization.Challenge),
             authorization.VerificationUriComplete, authorization.ExpiresIn);
-        _problem = null;
-        _state = AgentStates.Enrolling;
-        _enrolling = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Clamp(authorization.ExpiresIn, 30, 1800)));
-        _ = PollAsync(secrets, authorization, _enrolling);
-        return _view;
+        await _life.WaitAsync(ct);
+        try
+        {
+            // While Belay was asked, an earlier code may have been accepted, or another have been asked for.
+            if (!Desk.Try(Happening.PairAsked)) throw new ProtocolException("already_enrolled");
+            if (_enrolling is { } other) await other.CancelAsync();
+            var stop = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Clamp(authorization.ExpiresIn, 30, 1800)));
+            (_view, _problem, _enrolling) = (view, null, stop);
+            _ = PollAsync(secrets, authorization, stop);
+        }
+        finally
+        {
+            _life.Release();
+        }
+        return view;
     }
 
     private async Task PollAsync(DeviceSecrets secrets, DeviceAuthorization authorization, CancellationTokenSource stop)
@@ -220,7 +239,7 @@ public sealed class EndpointAgent(
                     }
                     if (result == PollResult.Enrolled)
                     {
-                        await KeepAsync(secrets, enrollment!, stop.Token);
+                        await KeepAsync(secrets, enrollment!, stop);
                         await FirstSyncAsync(stop.Token);
                         return;
                     }
@@ -233,10 +252,6 @@ public sealed class EndpointAgent(
                 }
             }
         }
-        catch (OperationCanceledException) when (_enrolling != stop)
-        {
-            return; // Replaced by a newer code, whose state this must not touch.
-        }
         catch (OperationCanceledException)
         {
         }
@@ -244,30 +259,49 @@ public sealed class EndpointAgent(
         {
             problem = e.Code;
         }
-        (_view, _problem, _state) = (null, problem, AgentStates.NotEnrolled);
+        await _life.WaitAsync();
+        try
+        {
+            // Replaced by a newer code, whose state this must not touch.
+            if (_enrolling == stop && Desk.Try(Happening.PairFailed)) (_view, _problem) = (null, problem);
+        }
+        finally
+        {
+            _life.Release();
+        }
     }
 
-    private async Task KeepAsync(DeviceSecrets secrets, Enrollment enrollment, CancellationToken ct)
+    private async Task KeepAsync(DeviceSecrets secrets, Enrollment enrollment, CancellationTokenSource stop)
     {
         TunnelConfiguration.From(enrollment.Tunnel, secrets.TunnelPrivateKey);
         if (enrollment.V != 1 || !enrollment.Keys.Any(key => key.Uses.Contains("command"))
             || !enrollment.Keys.Any(key => key.Uses.Contains("desired")))
             throw new ProtocolException("enrollment_invalid");
-        await _life.WaitAsync(ct);
+        await _life.WaitAsync(stop.Token);
         try
         {
+            if (_enrolling != stop) throw new OperationCanceledException();
             // A new endpoint starts a new record; the old one is kept beside it.
             if (File.Exists(receiptPath)) File.Move(receiptPath, $"{receiptPath}.{time.GetUtcNow():yyyyMMddHHmmss}");
             store.Delete("receipt-head");
             store.Delete("lease-high-water");
             store.Delete(PendingKey);
-            store.Delete(StoppedKey);
+            // The old enrollment first and the new one last: cut off in between, this computer is not paired, never half of each.
+            store.Delete(EnrollmentKey);
             store.Write(SecretsKey, Wire.Encode(secrets));
             store.Write(EnrollmentKey, Wire.Encode(enrollment));
             (_secrets, _pending, _enrollment, _policy) = (secrets, null, enrollment, null);
             Assemble();
             _receipts!.Append("enrolled", "ok", time.GetUtcNow().ToUnixTimeMilliseconds());
-            (_view, _problem, _state) = (null, null, AgentStates.On);
+            (_view, _problem) = (null, null);
+            if (BlockedHere() is null)
+            {
+                // It cannot be got back, and they are told: otherwise they would think it still held.
+                store.Delete(BlocksKey);
+                _problem = "blocks_lost";
+                _receipts.Append("blocks_changed", "lost", time.GetUtcNow().ToUnixTimeMilliseconds());
+            }
+            Desk.Try(Happening.Paired);
         }
         finally
         {
@@ -308,11 +342,11 @@ public sealed class EndpointAgent(
     private async Task ExchangeAsync(CancellationToken ct)
     {
         if (_enrollment is not { } enrollment || _secrets is not { } secrets || _receipts is not { } receipts
-            || _state is AgentStates.Revoked or AgentStates.Broken) return;
+            || State is AgentStates.Revoked or AgentStates.Broken) return;
         var nonce = Nonce();
         var asked = clock.Mark();
         var request = new SyncRequest(
-            1, enrollment.EndpointId, nonce, time.GetUtcNow().ToUnixTimeMilliseconds(), version, _state, _policy?.Version ?? 0,
+            1, enrollment.EndpointId, nonce, time.GetUtcNow().ToUnixTimeMilliseconds(), version, State, _policy?.Version ?? 0,
             receipts.Seq, receipts.Hash, receipts.Unsent(), _pending is { } next ? Rotation(next, enrollment.EndpointId, nonce) : null);
         var answer = await backend.SyncAsync(secrets.Signing().Sign(Domains.DeviceRequest, request), ct);
         if (answer is null && _pending is { } pending)
@@ -323,7 +357,7 @@ public sealed class EndpointAgent(
         }
         if (answer is null)
         {
-            await HaltAsync(AgentStates.Revoked, "key_unknown");
+            await HaltAsync(Happening.Revoked, "key_unknown");
             return;
         }
         var desired = Envelopes.Open<DesiredState>(Domains.Desired, answer, Keys("desired"));
@@ -337,13 +371,13 @@ public sealed class EndpointAgent(
         switch (desired.Status)
         {
             case "revoked":
-                await HaltAsync(AgentStates.Revoked, "revoked");
+                await HaltAsync(Happening.Revoked, "revoked");
                 return;
-            case "suspended" when _state == AgentStates.On:
-                await HaltAsync(AgentStates.Suspended, "suspended");
+            case "suspended":
+                await HaltAsync(Happening.Suspended, "suspended");
                 break;
-            case "active" when _state == AgentStates.Suspended:
-                _state = AgentStates.On;
+            // Only what an administrator paused. A person's Stop, however close it came, is not undone from Belay.
+            case "active" when Desk.Try(Happening.Unsuspended):
                 Record("resumed", "by_administrator");
                 break;
         }
@@ -364,7 +398,7 @@ public sealed class EndpointAgent(
                 _update = null;
             }
         }
-        if (_state == AgentStates.On) await UpAsync(ct);
+        await UpAsync(ct);
     }
 
     private static RotationRequest Rotation(DeviceSecrets next, string endpointId, string nonce)
@@ -377,24 +411,25 @@ public sealed class EndpointAgent(
 
     private async Task AdoptAsync(DeviceSecrets next, CancellationToken ct)
     {
-        await TakeDownAsync("keys_changed", ct);
-        store.Write(SecretsKey, Wire.Encode(next));
-        store.Delete(PendingKey);
-        (_secrets, _pending) = (next, null);
+        // Changed while it is down and before it can be brought up again, so it never comes up with the old ones.
+        await TakeDownAsync(ct, () =>
+        {
+            store.Write(SecretsKey, Wire.Encode(next));
+            store.Delete(PendingKey);
+            (_secrets, _pending) = (next, null);
+        });
         Record("keys_changed", "ok");
     }
 
     // ------------------------------------------------------------------------------------------------ ending access
 
     /// <summary>Stops the desktop first, without waiting for anything; the tunnel and the record follow.</summary>
-    private async Task HaltAsync(string state, string code)
+    private async Task HaltAsync(Happening why, string code)
     {
-        desktop.Suspend(code);
-        Leases.End();
-        _state = state;
-        await TakeDownAsync(code, CancellationToken.None);
-        Record(state, code);
-        if (state != AgentStates.Revoked) return;
+        if (!Desk.Try(why)) return;
+        await TakeDownAsync(CancellationToken.None);
+        Record(why switch { Happening.Revoked => AgentStates.Revoked, Happening.Suspended => AgentStates.Suspended, _ => AgentStates.Stopped }, code);
+        if (why != Happening.Revoked) return;
         store.Delete(SecretsKey);
         store.Delete(PendingKey);
         store.Delete(EnrollmentKey);
@@ -402,16 +437,16 @@ public sealed class EndpointAgent(
         clock.Clear();
     }
 
-    private async Task TakeDownAsync(string reason, CancellationToken ct)
+    private async Task TakeDownAsync(CancellationToken ct, Action? then = null)
     {
-        desktop.Suspend(reason);
-        Leases.End();
+        Desk.Try(Happening.Lost);
         await _life.WaitAsync(ct);
         try
         {
             tunnel.Down();
             if (_up) await listener.StopAsync();
             _up = false;
+            then?.Invoke();
         }
         finally
         {
@@ -429,19 +464,11 @@ public sealed class EndpointAgent(
     // ------------------------------------------------------------------------------------------------ the person here
 
     /// <summary>Stop. Kept across restarts: only <see cref="TurnOnAsync"/>, from this computer, undoes it.</summary>
-    public async Task StopHereAsync()
-    {
-        desktop.Suspend("stopped_here");
-        if (_state is not (AgentStates.On or AgentStates.Suspended)) return;
-        store.Write(StoppedKey, [1]);
-        await HaltAsync(AgentStates.Stopped, "stopped_here");
-    }
+    public Task StopHereAsync() => HaltAsync(Happening.StoppedHere, "stopped_here");
 
     public async Task TurnOnAsync(CancellationToken ct)
     {
-        if (_state != AgentStates.Stopped) return;
-        store.Delete(StoppedKey);
-        _state = AgentStates.On;
+        if (!Desk.Try(Happening.TurnedOn)) return;
         Record("turned_on", "ok");
         await SyncAsync(ct);
         await UpAsync(ct);
@@ -449,15 +476,12 @@ public sealed class EndpointAgent(
 
     public void TakenOver()
     {
-        if (!Leases.PutOnHold(HoldReason.HumanTakeover)) return;
-        desktop.Suspend("human_takeover");
-        Record("held", "human_takeover");
+        if (Desk.Try(Happening.TookOver)) Record("held", "human_takeover");
     }
 
     public void Pause()
     {
-        desktop.Suspend("paused_here");
-        if (Leases.PutOnHold(HoldReason.PausedHere)) Record("held", "paused_here");
+        if (Desk.Try(Happening.Paused)) Record("held", "paused_here");
     }
 
     /// <summary>
@@ -469,31 +493,24 @@ public sealed class EndpointAgent(
         var list = Blocks.Checked(blocks);
         Pause();
         store.Write(BlocksKey, Wire.Encode(new BlockList(list)));
-        _blocks = list;
+        (_blocks, _problem) = (list, null);
         Record("blocks_changed", "by_person");
     }
 
     public void Resume()
     {
-        if (!Leases.ResumeByPerson()) return;
-        desktop.Allow();
-        Record("resumed", "by_person");
+        if (Desk.Try(Happening.LetGoOn)) Record("resumed", "by_person");
     }
 
     /// <summary>Called every few seconds. A lease nobody released still ends on time.</summary>
     public void Tick()
     {
-        if (Leases.Current is not { } lease || (clock.TryNow(out var now) && now < lease.ExpiresAt)) return;
-        desktop.Suspend("lease_expired");
-        if (Leases.End(lease.Id)) Record("ended", "lease_expired");
+        if (Desk.RunOut(clock.TryNow(out var now) ? now : null)) Record("ended", "lease_expired");
     }
 
     public void CheckedByPerson()
     {
-        if (!Leases.Uncertain) return;
-        Leases.End();
-        Leases.ClearUncertain();
-        Record("checked", "by_person");
+        if (Desk.Try(Happening.Checked)) Record("checked", "by_person");
     }
 
     public async Task ConsentAsync(bool given, CancellationToken ct)
@@ -502,7 +519,7 @@ public sealed class EndpointAgent(
         {
             store.Write(ConsentKey, [ConsentVersion]);
             Record("consent", "given");
-            if (_state == AgentStates.On) await UpAsync(ct);
+            await UpAsync(ct);
             return;
         }
         store.Delete(ConsentKey);
@@ -513,16 +530,15 @@ public sealed class EndpointAgent(
     /// <summary>Locked, signed out or disconnected: the run is over, not paused. It starts again only with a new lease.</summary>
     public void SessionLocked()
     {
-        _locked = true;
-        desktop.Suspend("session_locked");
-        if (Leases.End()) Record("ended", "session_locked");
+        var had = Desk.Current is not null;
+        if (Desk.Try(Happening.Locked) && had) Record("ended", "session_locked");
     }
 
-    public void SessionUnlocked() => _locked = false;
+    public void SessionUnlocked() => Desk.Try(Happening.Unlocked);
 
     public void DesktopLost()
     {
-        if (Leases.End()) Record("ended", "desktop_lost");
+        if (Desk.Try(Happening.Lost)) Record("ended", "desktop_lost");
     }
 
     public void UpdateStarted() => Record("update", "started_by_person");
@@ -533,7 +549,7 @@ public sealed class EndpointAgent(
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         if (_enrolling is { } enrolling) await enrolling.CancelAsync();
-        await TakeDownAsync("service_stopping", CancellationToken.None);
+        await TakeDownAsync(CancellationToken.None);
         _processor?.Dispose();
         _enrolling?.Dispose();
         _life.Dispose();

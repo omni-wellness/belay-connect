@@ -78,6 +78,9 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
         return agent;
     }
 
+    /// <summary>Belay will take this computer as a new one.</summary>
+    public void Unpaired() => EndpointId = "";
+
     public async Task RestartAsync()
     {
         await Agent.DisposeAsync();
@@ -91,10 +94,12 @@ public sealed class World : HttpMessageHandler, IAsyncLifetime
         [new AppRule(
             "form", "Plain Form", AllowedExecutable, PlainForm.Publisher, true,
             Checks,
-            ["set_text", "press", "focus"], [], [])],
+            ["set_text", "press", "focus"], AskBefore, Never)],
         new EgressRule(Values, 500, 500, ["Locker"]), AskFirst, 600, LiveView, ClinicBlocks);
 
     public IReadOnlyList<Block> ClinicBlocks { get; set; } = [];
+    public IReadOnlyList<ControlLocator> AskBefore { get; set; } = [];
+    public IReadOnlyList<ControlLocator> Never { get; set; } = [];
 
     public static readonly ControlLocator Dob = new("text", "Date of birth", "Person"), Named = new("text", "Name", "Person");
     public IReadOnlyList<IdentityCheck> Checks { get; set; } = [new("a", "name", Named), new("b", "dob", Dob)];

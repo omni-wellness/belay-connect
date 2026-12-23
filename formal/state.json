@@ -1,0 +1,192 @@
+{
+  "checked": {
+    "Desk": {
+      "_standing": "Endpoint. The one value that says what Belay may do; moved only by Standing.Next"
+    },
+    "Leave": {
+      "_grip": "Grant. Moved only by Leave.Next",
+      "_turn": "Grant"
+    },
+    "OwnHands": {
+      "_seenIn": "Grant: seen"
+    },
+    "Controller": {
+      "_leave": "Grant: here",
+      "_hands": "Grant: up",
+      "_executor": "Made and ended with _hands",
+      "_address": "Set and cleared with _hands"
+    },
+    "DesktopExecutor": {
+      "_suspended": "Grant: here, once more, looked at before each step"
+    },
+    "NocaProcess": {
+      "_mayAct": "Grant: here, for NOCA, which has no turns: a press already sent to it is not taken back"
+    },
+    "EndpointAgent": {
+      "_enrolling": "Pairing: now",
+      "_enrollment": "Pairing: keys",
+      "_secrets": "Keys: mine",
+      "_pending": "Keys: next",
+      "_up": "Whether the tunnel is up. Changed only inside _life, and brought up only when Desk says on. While it is down no command arrives"
+    }
+  },
+  "decides_nothing_by_itself": {
+    "Desk": {
+      "_lease": "Whose lease, when Desk says there is one",
+      "_lastSeq": "The last number spent. Only rises within a lease",
+      "_holdEnds": "When RanOut is due",
+      "_person": "Who, when Desk says somebody uses it from Belay"
+    },
+    "EndpointAgent": {
+      "_policy": "What the clinic allows. Its version only rises",
+      "_blocks": "What the person here blocks",
+      "_receipts": "Made with _enrollment",
+      "_processor": "Made with _enrollment",
+      "_view": "Shown: the code",
+      "_problem": "Shown: why",
+      "_update": "Shown: an update on offer. Checked again when it is installed",
+      "_disposed": "Ended once"
+    },
+    "CommandProcessor": {
+      "_watching": "Who was last recorded as watching, so that it is recorded once"
+    },
+    "DesktopExecutor": {
+      "_seen": "One reading, kept 1.5 s to save another. It refuses nothing and an action never rests on it",
+      "Actions": "A fixed list of words"
+    },
+    "TrustedClock": {
+      "_serverMs": "Belay's time, read with the two below under one lock. Missing or old refuses; it allows nothing",
+      "_at": "The same",
+      "_set": "The same"
+    },
+    "ReceiptLog": {
+      "_head": "Where the record ends. Only grows",
+      "_unsent": "What Belay has not kept yet"
+    },
+    "IpcPeer": {
+      "_next": "A number for each question",
+      "_waiting": "Questions not answered yet"
+    },
+    "NocaClient": {
+      "BeforeAdmission": "A fixed list of words"
+    },
+    "NocaHands": {
+      "_known": "NOCA's own names for windows"
+    },
+    "CommandListener": {
+      "_app": "The running listener. Started and stopped with EndpointAgent._up",
+      "_certificate": "The same"
+    },
+    "WireGuardTunnel": {
+      "_adapter": "Windows' tunnel. Made and removed with EndpointAgent._up",
+      "_configuration": "The same",
+      "_file": "The opened library, held once checked",
+      "_library": "The same"
+    },
+    "OwnHands": {
+      "_helper": "The running helper. One that ended is started again",
+      "_next": "A number for each question"
+    },
+    "Hands": {
+      "_look": "The controls last looked at, in the helper. An act names the look it rests on, or is refused",
+      "MovesByFocus": "A fixed list of words"
+    },
+    "OwnInput": {
+      "_person": "Within one press: a person was at it too",
+      "_calls": "Within one press"
+    },
+    "Presence": {
+      "_locked": "Windows' own word, on this side. The service hears it for itself",
+      "_acting": "Something of ours is making input",
+      "_mine": "When that was, so it is not taken for a person's",
+      "LockChanged": "Who is told"
+    },
+    "ProcessInspector": {
+      "_publishers": "Kept answers, by file and its time"
+    },
+    "Controller": {
+      "_peer": "The connection, while there is one",
+      "_quietFrom": "Until when the hand that pressed Allow is not a person's return",
+      "Status": "Shown: what the service last said",
+      "Changed": "Who shows it",
+      "AskToStart": "Who asks"
+    },
+    "DesktopPipe": {
+      "_peer": "The connection, while there is one. Losing it is Lost",
+      "_agent": "Set once at the start",
+      "_updater": "Set once at the start"
+    },
+    "WindowCapture": {
+      "_off": "Windows cannot capture here",
+      "_refused": "Windows it was refused for",
+      "_context": "Windows' own",
+      "_device": "Windows' own",
+      "_shared": "Windows' own",
+      "_used": "When last used",
+      "_watches": "Windows being pictured"
+    },
+    "Watch": {
+      "_over": "This one has ended",
+      "At": "The last picture",
+      "Latest": "The last picture",
+      "Size": "The last picture",
+      "Version": "The last picture"
+    },
+    "LiveView": {
+      "_last": "The last picture, sent again when nothing changed",
+      "_next": "A number for each picture",
+      "_shots": "The last 12 pictures' places, five seconds each",
+      "Keys": "A fixed list of words"
+    },
+    "App": {
+      "_controller": "Set once",
+      "_single": "Set once",
+      "_window": "Set once",
+      "_lastTray": "Shown"
+    },
+    "MainWindow": {
+      "_askProblem": "Shown",
+      "_shownLink": "Shown"
+    },
+    "BlocksWindow": {
+      "_blocks": "Shown: the list being edited",
+      "_open": "Shown: programs to choose from"
+    },
+    "Blocks": {
+      "Rows": "A fixed list of words"
+    },
+    "ScreenView": {
+      "Labels": "A fixed list of words",
+      "Rows": "A fixed list of words",
+      "TellingStates": "A fixed list of words"
+    },
+    "Sensitivity": {
+      "Commits": "A fixed list of words",
+      "Moves": "A fixed list of words",
+      "Never": "A fixed list of words",
+      "Tabs": "A fixed list of words"
+    },
+    "WindowsScreen": {
+      "Roles": "A fixed list of words"
+    },
+    "Item": {
+      "Children": "Filled while one reading is put together"
+    },
+    "Look": {
+      "Controls": "The controls of one look, set with it"
+    }
+  },
+  "stored": {
+    "consent": "What the person agreed to. Without it the tunnel does not come up",
+    "stopped-here": "Endpoint: stopKey",
+    "uncertain": "Endpoint: mark",
+    "enrollment": "Pairing: keys",
+    "device-secrets": "Keys: diskMine",
+    "device-secrets-pending": "Keys: diskNext",
+    "blocked-here": "What the person here blocks",
+    "lease-high-water": "When the last lease was asked for. Only rises",
+    "spent-approvals": "Approvals used, until they would have run out",
+    "receipt-head": "Where the record ends. Only grows",
+    "update-sequence": "The last update accepted. Only rises"
+  }
+}

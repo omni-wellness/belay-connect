@@ -15,6 +15,7 @@ jobs:
           echo "$HOME/.dotnet" >> "$GITHUB_PATH"
       - run: dotnet test tests/BelayConnect.Tests
         env: { BELAY_RELEASE: "1" }
+      - run: python -I formal/check.py
       - run: gateway/test-tunnel.sh
       - run: python -I build/fetch_components.py && build/reproduce.sh
         env: { GH_TOKEN: "${{ github.token }}" }

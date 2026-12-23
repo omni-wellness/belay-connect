@@ -70,7 +70,7 @@ internal static class Serve
                                 if (webs.Remove(web, out var before)) before.Dispose();
                                 Person.Click(250, 120);
                                 await Task.Delay(300);
-                                webs[web] = new Web(here, web, ask.GetProperty("address").GetString()!, ask.GetProperty("left").GetInt32(), hands.Hands, presence);
+                                webs[web] = new Web(here, web, ask.GetProperty("address").GetString()!, ask.GetProperty("left").GetInt32(), hands.Hands, presence, !ask.TryGetProperty("bar", out _));
                                 answer = new { ok = true };
                                 break;
                             case "person":

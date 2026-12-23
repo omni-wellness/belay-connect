@@ -42,15 +42,14 @@ public static partial class Sensitivity
     private static readonly HashSet<string> Tabs = new(StringComparer.OrdinalIgnoreCase) { "tab", "page tab", "tree_item", "treeitem", "tree item" };
 
     /// <summary>
-    /// Programs that are a way into everything else: shells, system tools, browsers and remote desktops. No policy can allow
-    /// them. Web records are Belay's own browser's work, where one site can be told from another.
+    /// Programs that are a way into everything else: shells, system tools, password managers and remote desktops. No policy can
+    /// allow them. Browsers were here until 22 December 2026; an administrator may now allow one, as any other program.
     /// </summary>
     private static readonly HashSet<string> Never = new(StringComparer.OrdinalIgnoreCase)
     {
         "cmd.exe", "powershell.exe", "pwsh.exe", "powershell_ise.exe", "WindowsTerminal.exe", "wt.exe", "conhost.exe", "OpenConsole.exe",
         "wsl.exe", "bash.exe", "explorer.exe", "regedit.exe", "mmc.exe", "taskmgr.exe", "SystemSettings.exe", "control.exe",
         "rundll32.exe", "mshta.exe", "wscript.exe", "cscript.exe", "msiexec.exe", "Code.exe", "devenv.exe", "python.exe", "node.exe",
-        "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "iexplore.exe", "vivaldi.exe",
         "mstsc.exe", "msrdc.exe", "TeamViewer.exe", "AnyDesk.exe", "KeePass.exe", "KeePassXC.exe", "1Password.exe", "Bitwarden.exe",
         "BelayConnect.exe", "BelayConnect.Service.exe",
     };
@@ -80,8 +79,10 @@ public static partial class Sensitivity
         return act.Mode is Modes.AutoNoSubmit or Modes.AutoNoRx ? Judgement.Belay : Judgement.Approval;
     }
 
+    /// <summary>
+    /// Whether a clinic's own list means this control: by its name alone. What sort of control it is and what it stands in are said
+    /// by the command, in words that can differ from the list's ("edit", "textbox"), and a list that is missed by that is no list.
+    /// </summary>
     public static bool Same(ControlLocator rule, ControlLocator control) =>
-        string.Equals(rule.Role, control.Role, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(rule.Name.Trim(), control.Name.Trim(), StringComparison.OrdinalIgnoreCase)
-        && (rule.Within is null || string.Equals(rule.Within.Trim(), control.Within?.Trim(), StringComparison.OrdinalIgnoreCase));
+        string.Equals(Blocks.Plain(rule.Name), Blocks.Plain(control.Name), StringComparison.OrdinalIgnoreCase);
 }

@@ -16,8 +16,8 @@ public interface IDesktopChannel
     bool Ready { get; }
     Task<DesktopOutcome> ExecuteAsync(DesktopRequest request, CancellationToken ct);
     /// <summary>
-    /// Lets the controller act again after <see cref="Suspend"/>. Called for a new lease and for a person's Resume, never on
-    /// the way to an action: a Stop that arrives between the check and the action stays a Stop.
+    /// Lets the controller act again after <see cref="Suspend"/>. Both are called by <see cref="Desk"/> alone, under its lock, in
+    /// the order things happened. Never on the way to an action: a Stop that arrives between the check and the action stays one.
     /// </summary>
     void Allow();
     /// <summary>Withdraws the controller's authority to act, now. Must not wait for a running action.</summary>
