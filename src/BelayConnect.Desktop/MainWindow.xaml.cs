@@ -65,8 +65,8 @@ public partial class MainWindow : Window
 
         BlockLink.Text = status.BlockedHere is { Count: > 0 } mine ? $"You block {mine.Count} {(mine.Count == 1 ? "thing" : "things")} from Belay" : "Block something from Belay";
         var held = status.Hold.Length > 0;
-        TaskBox.Visibility = When(status.Task is not null || status.CheckNeeded);
-        TaskTitle.Text = status.CheckNeeded ? "Please check the last step" : status.Task ?? "";
+        TaskBox.Visibility = When(status.Task is not null || status.CheckNeeded || held);
+        TaskTitle.Text = status.CheckNeeded ? "Please check the last step" : status.Task ?? "Belay won't start anything new yet";
         TaskDetail.Text = status.CheckNeeded
             ? "Belay couldn't confirm that its last step worked. Look at the open record, correct it if needed, then press \"I've checked it\"."
             : status.Hold switch
@@ -90,6 +90,7 @@ public partial class MainWindow : Window
             null => _askProblem,
             "denied" => "This computer was turned down on the phone.",
             "expired" => "That code ran out. Pair again for a new one.",
+            "blocks_lost" => "What you had blocked from Belay couldn't be read and is gone. Block it again.",
             _ => "This computer couldn't be paired. Try again.",
         };
     }
@@ -104,7 +105,7 @@ public partial class MainWindow : Window
         { State: AgentStates.Stopped } => ("Belay is stopped", "It can't see or use anything here until you turn it back on."),
         { State: AgentStates.Suspended } => ("Paused by your clinic", "Your administrator has paused Belay on this computer."),
         { Connected: false } => ("Connecting…", "If this takes long, check this computer's internet connection."),
-        { CheckNeeded: true } or { Hold.Length: > 0, Task: not null } => ("Belay is waiting", "It goes on when you say so."),
+        { CheckNeeded: true } or { Hold.Length: > 0 } => ("Belay is waiting", "It goes on when you say so."),
         { Task: not null } => ("Belay is working", "It stops when you use the keyboard or mouse."),
         { OrganizationName: { Length: > 0 } clinic } => ("Ready", $"Belay can work here for {clinic} when you ask it to."),
         _ => ("Ready", "Belay can work here when you ask it to."),

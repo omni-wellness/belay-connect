@@ -49,7 +49,7 @@ on its own monotonic counter, never by its clock; after five minutes without an 
 | Kind | Needs | Does |
 | --- | --- | --- |
 | `lease.acquire` | nobody else's lease; the person's yes, if the policy asks | Takes the desktop for one run, with scopes and one patient |
-| `lease.renew`, `lease.release` | the lease | |
+| `lease.renew`, `lease.release` | the lease | Ending it does not lift what a person at the computer holds: no new one starts until they say so, or its time would have been up. While somebody uses the program from Belay it is refused |
 | `observe.windows` | `desktop.observe` | Lists windows of allowed programs only |
 | `observe.window` | `desktop.observe` | One window's controls, cut to the egress rule; with `find`, only matching rows; with `patient`, only on that patient's chart |
 | `act` | `desktop.act` | One action on one control, then a readback |
@@ -70,7 +70,8 @@ fields, denied controls, approval again, whole window read, patient identifiers,
 input. The window is read twice before the action: by the
 tray app itself, then by the controller, which must agree. For the tray app's, a step that follows within 1.5 seconds uses
 the reading that confirmed the one before it, unless a person has touched the computer since. Then the window is brought forward, the action made, and the
-window read again by the tray app, patient identifiers included.
+window read again by the tray app, patient identifiers included. The clinic's lists of what to ask before and what never to use go by a control's
+name alone, whatever the command calls its kind.
 
 | Outcome | Means |
 | --- | --- |

@@ -2,9 +2,10 @@
 
 | What | How | Result |
 | --- | --- | --- |
-| Endpoint logic, end to end | `BelayConnect.Tests`: real agent, listener, IPC, executor and controller client; synthetic program, controller and Belay | 27 pass (22 December). On 21 December 19 safety checks were removed one at a time; every removal failed a test |
+| Endpoint logic, end to end | `BelayConnect.Tests`: real agent, listener, IPC, executor and controller client; synthetic program, controller and Belay | 36 pass (22 December). On 21 December 19 safety checks were removed one at a time; every removal failed a test |
 | With Belay's real API and PostgreSQL | API repository, `qa/belay/scenarios/test_belay_connect.py` with `BELAY_CONNECT_SIMULATOR`. Cognito's keys and the tunnel are stand-ins | Pass |
 | **Installed on Windows 11** | One laptop, unsigned build, a made-up program and patient; Belay's real API, the gateway's real files and a real WireGuard tunnel to another computer on the same network | See below |
+| The app's own states: every order of events, a crash at any point | `formal/check.py` (TLC), from the code's own table of moves | Holds; the seven runs of the code as it was, or without one guard, fail as they must. [What that does not prove](../formal/README.md) |
 | One approved action under replay, reordering and crashes | `formal/belay/ConnectDesktop.tla` | Holds, 760 states |
 | Who can reach whom | `gateway/test-tunnel.sh`: real WireGuard, containers | 11 pass |
 | Our NOCA fork against NVIDIA's 0.0.1 on Windows 11 | both controllers in turn, same window, 6 calls each, twice | One program's windows 0.92 s to 0.04 s; a 73-node window 1.7 s to 0.64 s; the same windows and the same 73 nodes |

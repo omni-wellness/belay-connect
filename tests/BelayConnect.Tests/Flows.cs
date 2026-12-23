@@ -63,7 +63,7 @@ public sealed class Flows
         world.Form.Truncated = true;
         await Refused("window_too_large", World.Write());
         Assert.Equal(0, world.Form.Acts);
-        Assert.False(world.Agent.Leases.Uncertain);
+        Assert.False(world.Agent.Desk.Uncertain);
 
         // A step that follows at once spends one reading less, and still sees that the chart or a person has changed.
         (world.Form.Truncated, var walks) = (false, new List<int>());
@@ -231,7 +231,7 @@ public sealed class Flows
         Assert.Equal("verified:ok", await world.ActAsync(2, World.Write()));
         // The mark is kept from before the step, for a computer that stops in the middle, but there is nothing to check yet.
         Assert.False(during!.CheckNeeded);
-        Assert.True(world.Agent.Leases.Uncertain is false && world.Store.Read("uncertain") is null);
+        Assert.True(world.Agent.Desk.Uncertain is false && world.Store.Read("uncertain") is null);
         world.Form.Swallows = true;
         await world.ActAsync(3, World.Write("again"));
         Assert.True(world.Agent.Status().CheckNeeded);
@@ -366,6 +366,94 @@ public sealed class Flows
         Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-3")));
         Assert.Equal("verified:ok", await world.ActAsync(2, World.Write(), lease: "lease-3"));
         Assert.Equal(2, world.Form.Acts);
+        await world.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task What_a_person_here_says_stands_however_close_Belay_comes()
+    {
+        var world = await StartAsync();
+        // Belay ends its task and asks for another. The person's Pause is still there, and only they lift it.
+        world.Agent.Pause();
+        Assert.Equal("ok:ok", await world.CodeAsync(world.Command(2, new DesktopCommand(Kinds.LeaseRelease))));
+        Assert.Equal("paused", world.Agent.Status().Hold);
+        Assert.Equal("refused:paused_here", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-2")));
+        world.Agent.Resume();
+        Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-3")));
+
+        // "I've checked it" for a step that is still being made: what comes of it is not known yet.
+        (world.Form.Swallows, world.Form.BeforeAct) = (true, world.Agent.CheckedByPerson);
+        Assert.StartsWith("uncertain:", await world.ActAsync(2, World.Write(), lease: "lease-3"), StringComparison.Ordinal);
+        Assert.True(world.Agent.Status().CheckNeeded);
+        (world.Form.Swallows, world.Form.BeforeAct) = (false, null);
+        world.Agent.CheckedByPerson();
+
+        // Somebody asks to take over and may not. Belay's work is not held up by the asking.
+        world.LiveView = Live.Watch;
+        await world.Agent.SyncAsync(default);
+        Assert.Equal("ok:ok", await world.CodeAsync(world.Command(1, World.Acquire, lease: "lease-4")));
+        Assert.Equal("refused:live_view_off", await world.CodeAsync(
+            world.Command(2, new DesktopCommand(Kinds.PersonBegin), "lease-4", person: world.As("user:12", lease: "lease-4"))));
+        Assert.Equal("verified:ok", await world.ActAsync(3, World.Write("Third"), lease: "lease-4"));
+
+        // Stopped while the clinic had it paused. The clinic going on is not the person turning it on.
+        world.Status = "suspended";
+        await world.Agent.SyncAsync(default);
+        await world.Agent.StopHereAsync();
+        world.Status = "active";
+        await world.Agent.SyncAsync(default);
+        Assert.Equal((AgentStates.Stopped, false), (world.Agent.State, world.Tunnel.Connected));
+        await world.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task What_a_person_blocked_and_cannot_be_read_stops_everything_and_they_are_told()
+    {
+        var world = await StartAsync(lease: false);
+        world.Agent.BlockHere([new Block("words", "payroll")]);
+        world.Store.Write("blocked-here", "{"u8.ToArray());
+        await world.Agent.DisposeAsync();
+        await using var agent = world.NewAgent();
+        await agent.StartAsync(default);
+        Assert.Equal(AgentStates.Broken, agent.State);
+        world.Unpaired();
+        await agent.EnrollAsync("Front desk", default);
+        for (var i = 0; i < 100 && agent.State == AgentStates.Enrolling; i++) await Task.Delay(50);
+        Assert.Equal((AgentStates.On, "blocks_lost"), (agent.State, agent.Status().EnrollmentProblem));
+        agent.BlockHere([new Block("words", "payroll")]);
+        Assert.Null(agent.Status().EnrollmentProblem);
+        await world.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task The_clinics_own_lists_hold_whatever_a_command_calls_the_control()
+    {
+        // Regression, 22 December 2026: in Chrome the list said "edit" and Windows says "textbox", and Belay typed in it.
+        var world = await StartAsync(set => (set.Never, set.AskBefore) = ([new("button", "comment")], [new("menuitem", "Save", "Toolbar")]));
+        Assert.Equal("refused:control_denied", await world.ActAsync(2, World.Write()));
+        Assert.Equal("refused:control_denied", await world.ActAsync(3, World.Write() with { Control = new ControlLocator("field", "Comment", "Plain Form") }));
+        Assert.Equal("refused:approval_required", await world.ActAsync(4, World.Press("Save", "Saved")));
+        Assert.Equal("verified:ok", await world.ActAsync(5, World.Press("Submit form", "Submitted")));
+        await world.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("chrome.exe", "ok:ok")]
+    [InlineData("msedge.exe", "ok:ok")]
+    // Ways into everything else stay shut, whatever an administrator chooses.
+    [InlineData("powershell.exe", "none")]
+    [InlineData("mstsc.exe", "none")]
+    public async Task A_browser_is_used_where_an_administrator_allows_it(string program, string code)
+    {
+        var world = await StartAsync(set => set.Person.Executable = program);
+        var windows = new DesktopCommand(Kinds.Windows);
+        // Not on the list yet.
+        Assert.Empty((await world.SendAsync(world.Command(2, windows))).Windows!);
+        world.AllowedExecutable = program;
+        await world.Agent.SyncAsync(default);
+        var seen = await world.SendAsync(world.Command(3, windows));
+        Assert.Equal(code == "ok:ok" ? 1 : 0, seen.Windows!.Count);
+        if (code == "ok:ok") Assert.Equal("verified:ok", await world.ActAsync(4, World.Write()));
         await world.DisposeAsync();
     }
 

@@ -25,25 +25,21 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
     private readonly Lock _gate = new();
     private Helper? _helper;
     private long _next;
-    private volatile bool _mayAct;
-    private volatile bool _acting;
-    private int _turn; // Goes up each time leave to act is taken away, so leave given again is not leave for what was seen before.
-    private volatile int _seenIn;
-    private volatile bool _over;
+    private readonly Leave _leave = new();
+    private volatile int _seenIn = -1; // The turn of the last look, or -1.
 
     public IHands Hands => this;
     /// <summary>One that ended is started again when it is next needed.</summary>
-    public bool Running => !_over;
+    public bool Running => !_leave.Ended;
     public void MayAct(bool allowed)
     {
-        _mayAct = allowed;
         if (!allowed)
         {
-            Interlocked.Increment(ref _turn);
             // It may still be on its way to pressing. Ended here, it does not; and if it just has, the step is uncertain.
-            if (_acting) lock (_gate) End();
+            if (_leave.Take()) lock (_gate) End();
             return;
         }
+        _leave.Give();
         // Started before it is needed, so the first step does not wait for it.
         _ = ReadyAsync();
     }
@@ -62,9 +58,8 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
 
     public async Task<NocaSnapshot> LookAsync(NocaWindow window, bool alone, int maxNodes, CancellationToken ct)
     {
-        if (!_mayAct) throw new ProtocolException("act_not_granted");
+        _seenIn = _leave.Look() ?? throw new ProtocolException("act_not_granted");
         HandsAnswer answer;
-        _seenIn = Volatile.Read(ref _turn);
         try
         {
             answer = await AskAsync(new HandsAsk(Interlocked.Increment(ref _next), window.RootId, maxNodes), LookMs, () => true, ct);
@@ -81,18 +76,13 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
 
     private async Task<Sending> SendAsync(string stateId, string reference, string action, string? text, Grounds grounds, CancellationToken ct)
     {
-        var sent = false;
+        var (sent, turn) = (false, _seenIn);
         try
         {
             // Looked at once more in the turn itself: a Stop while another call was being answered stays a Stop.
             var answer = await AskAsync(
                 new HandsAsk(Interlocked.Increment(ref _next), State: stateId, Ref: reference, Action: action, Text: text, DeadlineMs: ActMs, Grounds: grounds), ActMs + 2000,
-                () =>
-                {
-                    _acting = true; // Before the look at whether it may: whoever takes that away then sees one of the two.
-                    Interlocked.MemoryBarrier();
-                    return sent = _mayAct && Volatile.Read(ref _turn) == _seenIn;
-                }, ct);
+                () => sent = _leave.Press(turn), ct);
             return new Sending(answer.Sent ?? Dispatch.Unknown, answer.Why ?? "not_sent", answer.Input);
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or JsonException or Win32Exception)
@@ -101,7 +91,7 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
         }
         finally
         {
-            _acting = false;
+            if (sent) _leave.Done(turn);
         }
     }
 
@@ -115,7 +105,7 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
         {
             lock (_gate)
             {
-                if (_over) throw new IOException("ended");
+                if (_leave.Ended) throw new IOException("ended");
                 if (_helper is { Ended: true }) End();
                 helper = _helper ??= new Helper(executable);
             }
@@ -143,8 +133,7 @@ public sealed class OwnHands(string executable, Presence presence) : IHandsProce
 
     public void Dispose()
     {
-        _mayAct = false;
-        _over = true;
+        _leave.End();
         lock (_gate) End();
     }
 

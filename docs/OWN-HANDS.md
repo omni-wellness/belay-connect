@@ -57,7 +57,9 @@ To see how general it is: Pokemon Showdown's own site in Chrome on the laptop, r
 - Two buttons of one name with nothing around them to tell them apart cannot be used. Another page of the site had them apart.
 - The model had to be told what shows that a move was taken.
 
-**The app itself refuses every browser and still does.** Only this test runner says that Chrome is something else.
+In those battles the test runner said that Chrome was another program, because the app refused every browser. Since later that day an
+administrator may allow one. Tried on the same laptop with Chrome under its own name and certificate: a field typed in and a button
+pressed on a page, both confirmed, and the address bar refused because it was on the list of what is never pressed.
 
 ## Not known
 
